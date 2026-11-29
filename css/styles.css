@@ -1,11 +1,19 @@
 /* ============================================================================
- * 8-Bit 5D Chess — Retro Arcade Stylesheet & CRT Scanlines
+ * 8-Bit 5D Chess — Multi-Theme Stylesheet (8-Bit | Realistic | Sketch)
  * ============================================================================ */
 
 :root {
   --bg-void: #060812;
-  --panel-bg: #10162b;
+  --chrome-bg: #0c1224;
+  --chrome-border: #273558;
+  --panel-bg-top: #151d38;
+  --panel-bg-bottom: #0b1022;
   --panel-border: #334168;
+  --text-main: #f8fafc;
+  --text-muted: #cbd5e1;
+  --font-display: 'Press Start 2P', monospace;
+  --font-body: 'VT323', monospace;
+  --btn-radius: 6px;
 }
 
 * {
@@ -14,44 +22,64 @@
   -webkit-user-select: none;
 }
 
+input,
+textarea,
+select,
+code,
+.selectable {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 body {
   margin: 0;
   padding: 0;
   background-color: var(--bg-void);
-  color: #f8fafc;
-  font-family: 'VT323', monospace;
+  color: var(--text-main);
+  font-family: var(--font-body);
   overflow: hidden;
   height: 100dvh;
   width: 100vw;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 .font-pixel {
-  font-family: 'Press Start 2P', monospace;
+  font-family: var(--font-display);
 }
 
 .font-retro {
-  font-family: 'VT323', monospace;
+  font-family: var(--font-body);
 }
 
 /* Crisp nearest-neighbor 8-bit pixel scaling */
-canvas,
-.pixelated {
+body[data-theme='8bit'] canvas,
+body[data-theme='8bit'] .pixelated {
   image-rendering: -moz-crisp-edges;
   image-rendering: -webkit-crisp-edges;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
 
-/* Chunky 8-Bit Arcade Buttons */
+body[data-theme='realistic'] canvas,
+body[data-theme='sketch'] canvas {
+  image-rendering: auto;
+}
+
+.hud-bar {
+  background-color: var(--chrome-bg);
+  border-color: var(--chrome-border);
+}
+
+/* Chunky 8-Bit Arcade Buttons (adapts per theme) */
 .retro-btn {
-  font-family: 'Press Start 2P', monospace;
+  font-family: var(--font-display);
   border: 3px solid #475569;
   box-shadow:
     inset -3px -3px 0px rgba(0, 0, 0, 0.45),
     inset 3px 3px 0px rgba(255, 255, 255, 0.16),
     0 4px 0 #020617;
   transition: transform 0.07s ease, box-shadow 0.07s ease, filter 0.12s ease;
-  border-radius: 6px;
+  border-radius: var(--btn-radius);
   cursor: pointer;
 }
 
@@ -73,16 +101,156 @@ canvas,
 }
 
 .retro-panel {
-  background: linear-gradient(180deg, #151d38 0%, #0b1022 100%);
-  border: 3px solid #334168;
+  background: linear-gradient(180deg, var(--panel-bg-top) 0%, var(--panel-bg-bottom) 100%);
+  border: 3px solid var(--panel-border);
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.08), 0 10px 28px rgba(0, 0, 0, 0.78);
   border-radius: 8px;
 }
 
-/* Subtle CRT scanline texture */
-.scanlines {
-  background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.16) 50%);
+/* Subtle CRT scanline texture (active only in 8-bit theme) */
+body[data-theme='8bit'].scanlines {
+  background-image: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.16) 50%);
   background-size: 100% 4px;
+}
+
+/* ============================================================================
+ * THEME: REALISTIC (Mahogany, Brass & Velvet Studio)
+ * ============================================================================ */
+body[data-theme='realistic'] {
+  --bg-void: #141110;
+  --chrome-bg: #1e1713;
+  --chrome-border: #6b5036;
+  --panel-bg-top: #29201a;
+  --panel-bg-bottom: #191310;
+  --panel-border: #8b6a44;
+  --text-main: #f7efe3;
+  --text-muted: #d6c8b6;
+  --font-display: 'Cinzel', Georgia, serif;
+  --font-body: 'Inter', system-ui, -apple-system, sans-serif;
+  --btn-radius: 8px;
+}
+
+body[data-theme='realistic'] .retro-btn {
+  border-width: 1.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+body[data-theme='realistic'] .retro-btn:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+body[data-theme='realistic'] .retro-panel {
+  border-width: 1.5px;
+  box-shadow:
+    inset 0 1px 0 rgba(242, 207, 130, 0.18),
+    0 14px 34px rgba(0, 0, 0, 0.72);
+}
+
+/* ============================================================================
+ * THEME: SKETCH (Hand-Drawn Pen & Ink on Parchment)
+ * ============================================================================ */
+body[data-theme='sketch'] {
+  --bg-void: #f3ebd7;
+  --chrome-bg: #ebe1ca;
+  --chrome-border: #292524;
+  --panel-bg-top: #fbf7eb;
+  --panel-bg-bottom: #efe6d1;
+  --panel-border: #292524;
+  --text-main: #1c1917;
+  --text-muted: #44403c;
+  --font-display: 'Architects Daughter', 'Comic Sans MS', cursive;
+  --font-body: 'Patrick Hand', 'Architects Daughter', cursive, sans-serif;
+  --btn-radius: 4px;
+}
+
+body[data-theme='sketch'] .hud-bar,
+body[data-theme='sketch'] .retro-panel {
+  color: #1c1917;
+}
+
+body[data-theme='sketch'] .retro-panel {
+  border: 2.5px solid #292524;
+  box-shadow: 4px 4px 0 rgba(41, 37, 36, 0.25);
+}
+
+body[data-theme='sketch'] .retro-btn {
+  border: 2px solid #292524 !important;
+  box-shadow: 2px 3px 0 rgba(41, 37, 36, 0.35);
+  font-weight: 700;
+}
+
+body[data-theme='sketch'] .retro-btn:active:not(:disabled) {
+  transform: translate(1px, 2px);
+  box-shadow: 1px 1px 0 rgba(41, 37, 36, 0.35);
+}
+
+/* Ensure readable ink text inside Sketch light-paper surfaces */
+body[data-theme='sketch'] .sketch-ink {
+  color: #1c1917 !important;
+}
+body[data-theme='sketch'] .sketch-paper-sub {
+  background-color: #f6eedc !important;
+  color: #1c1917 !important;
+  border-color: #57534e !important;
+}
+body[data-theme='sketch'] .text-slate-100,
+body[data-theme='sketch'] .text-slate-200,
+body[data-theme='sketch'] .text-slate-300,
+body[data-theme='sketch'] .text-slate-400 {
+  color: #292524;
+}
+body[data-theme='sketch'] .bg-slate-800,
+body[data-theme='sketch'] .bg-slate-900,
+body[data-theme='sketch'] .bg-slate-900\/90,
+body[data-theme='sketch'] .bg-indigo-950,
+body[data-theme='sketch'] .bg-\[\#162040\],
+body[data-theme='sketch'] .bg-\[\#101528\],
+body[data-theme='sketch'] .bg-\[\#0b1020\],
+body[data-theme='sketch'] .bg-\[\#241b0c\],
+body[data-theme='sketch'] .bg-\[\#1a1333\] {
+  background-color: #f4ecd8;
+  color: #1c1917;
+}
+body[data-theme='sketch'] .text-cyan-300,
+body[data-theme='sketch'] .text-cyan-200 {
+  color: #0369a1;
+}
+body[data-theme='sketch'] .text-amber-300,
+body[data-theme='sketch'] .text-amber-200,
+body[data-theme='sketch'] .text-amber-100 {
+  color: #9a3412;
+}
+body[data-theme='sketch'] .text-emerald-300,
+body[data-theme='sketch'] .text-emerald-200 {
+  color: #15803d;
+}
+body[data-theme='sketch'] .text-fuchsia-300,
+body[data-theme='sketch'] .text-fuchsia-200 {
+  color: #7e22ce;
+}
+body[data-theme='sketch'] .text-rose-300,
+body[data-theme='sketch'] .text-rose-400 {
+  color: #be123c;
+}
+body[data-theme='sketch'] .text-white {
+  color: #1c1917;
+}
+body[data-theme='sketch'] .bg-indigo-700,
+body[data-theme='sketch'] .bg-emerald-600,
+body[data-theme='sketch'] .bg-amber-600,
+body[data-theme='sketch'] .bg-amber-700,
+body[data-theme='sketch'] .bg-rose-800,
+body[data-theme='sketch'] .bg-fuchsia-600 {
+  color: #fffdf7;
+}
+body[data-theme='sketch'] .bg-indigo-700 .text-white,
+body[data-theme='sketch'] .bg-rose-800 .text-white {
+  color: #fffdf7;
 }
 
 @keyframes pulseSubmit {
@@ -128,14 +296,14 @@ canvas,
 }
 
 ::-webkit-scrollbar-track {
-  background: #090d1a;
+  background: rgba(9, 13, 26, 0.35);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #334168;
+  background: #475569;
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #4f639c;
+  background: #64748b;
 }
