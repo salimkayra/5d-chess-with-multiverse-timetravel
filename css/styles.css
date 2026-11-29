@@ -1,0 +1,141 @@
+/* ============================================================================
+ * 8-Bit 5D Chess — Retro Arcade Stylesheet & CRT Scanlines
+ * ============================================================================ */
+
+:root {
+  --bg-void: #060812;
+  --panel-bg: #10162b;
+  --panel-border: #334168;
+}
+
+* {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-void);
+  color: #f8fafc;
+  font-family: 'VT323', monospace;
+  overflow: hidden;
+  height: 100dvh;
+  width: 100vw;
+}
+
+.font-pixel {
+  font-family: 'Press Start 2P', monospace;
+}
+
+.font-retro {
+  font-family: 'VT323', monospace;
+}
+
+/* Crisp nearest-neighbor 8-bit pixel scaling */
+canvas,
+.pixelated {
+  image-rendering: -moz-crisp-edges;
+  image-rendering: -webkit-crisp-edges;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Chunky 8-Bit Arcade Buttons */
+.retro-btn {
+  font-family: 'Press Start 2P', monospace;
+  border: 3px solid #475569;
+  box-shadow:
+    inset -3px -3px 0px rgba(0, 0, 0, 0.45),
+    inset 3px 3px 0px rgba(255, 255, 255, 0.16),
+    0 4px 0 #020617;
+  transition: transform 0.07s ease, box-shadow 0.07s ease, filter 0.12s ease;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.retro-btn:hover:not(:disabled) {
+  filter: brightness(1.13);
+}
+
+.retro-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow:
+    inset -2px -2px 0px rgba(0, 0, 0, 0.45),
+    inset 2px 2px 0px rgba(255, 255, 255, 0.14),
+    0 1px 0 #020617;
+}
+
+.retro-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.retro-panel {
+  background: linear-gradient(180deg, #151d38 0%, #0b1022 100%);
+  border: 3px solid #334168;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.08), 0 10px 28px rgba(0, 0, 0, 0.78);
+  border-radius: 8px;
+}
+
+/* Subtle CRT scanline texture */
+.scanlines {
+  background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.16) 50%);
+  background-size: 100% 4px;
+}
+
+@keyframes pulseSubmit {
+  0%,
+  100% {
+    box-shadow: 0 0 8px rgba(74, 222, 128, 0.55), 0 4px 0 #052e16;
+  }
+  50% {
+    box-shadow: 0 0 22px rgba(74, 222, 128, 1), 0 4px 0 #052e16;
+  }
+}
+
+.btn-submit-ready {
+  animation: pulseSubmit 1.35s infinite;
+}
+
+@keyframes toastPop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -14px) scale(0.94);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  82% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -8px) scale(0.97);
+  }
+}
+
+.handoff-toast-anim {
+  animation: toastPop 1.45s ease forwards;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #090d1a;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #334168;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #4f639c;
+}
