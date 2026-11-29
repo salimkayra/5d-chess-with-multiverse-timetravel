@@ -51,8 +51,11 @@
       </div>
     </div>
 
-    <!-- Graphic Style, Social, Multiplayer, Ergonomics & Mode Controls -->
+    <!-- Graphic Style, 3D Stack View, Social, Multiplayer, Ergonomics & Mode Controls -->
     <div class="flex flex-wrap items-center gap-1.5">
+      <button id="btnViewMode" class="retro-btn bg-cyan-800 text-cyan-100 border-cyan-300 px-2 py-1.5 text-[8px]" title="Toggle between 2D Multiverse Grid and 3D Timeline Stack Render [V]">
+        VIEW:2D GRID
+      </button>
       <button id="btnThemeCycle" class="retro-btn bg-fuchsia-900 text-fuchsia-100 border-fuchsia-400 px-2 py-1.5 text-[8px]" title="Switch graphic style: 8-Bit, Realistic, or Sketch">
         STYLE:8-BIT
       </button>
@@ -86,6 +89,24 @@
   <!-- ================= MAIN MULTIVERSE VIEWPORT ================= -->
   <main class="relative flex-1 w-full overflow-hidden">
     <canvas id="multiverseCanvas" class="block w-full h-full cursor-grab active:cursor-grabbing touch-none"></canvas>
+
+    <!-- 3D Timeline Stack Controls Bar (visible only in 3D Stack View) -->
+    <div id="stackControlsBar" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-20 retro-panel px-3 py-2 border-cyan-400 flex flex-wrap items-center justify-center gap-2 max-w-[95vw] pointer-events-auto">
+      <span class="font-pixel text-[8px] text-cyan-300 shrink-0">3D TIMELINE STACK:</span>
+      <div id="stackTimelineTabs" class="flex flex-wrap items-center gap-1"></div>
+      <div class="h-4 w-[1px] bg-slate-600/80 hidden sm:block"></div>
+      <button id="btnStackAllTimelines" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-500 text-xs text-slate-200" title="Show one timeline stack or all parallel timeline stacks side-by-side in 3D">
+        ALL STACKS:OFF
+      </button>
+      <label class="flex items-center gap-1.5 text-xs text-slate-300">
+        <span>GAP:</span>
+        <input id="rangeStackSpacing" type="range" min="40" max="140" value="78" class="w-20 accent-cyan-400 cursor-pointer" />
+      </label>
+      <button id="btnStackResetView" class="px-2 py-0.5 rounded bg-cyan-950 hover:bg-cyan-900 border border-cyan-400 text-xs text-cyan-200">
+        RESET 3D
+      </button>
+      <span class="hidden xl:inline text-xs text-slate-400">Drag: Orbit &bull; Shift+Drag/W-S: Lift &bull; Click: Play</span>
+    </div>
 
     <!-- Optional Pass-and-Play Privacy Handoff Curtain -->
     <div id="privacyOverlay" class="hidden absolute inset-0 z-30 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">

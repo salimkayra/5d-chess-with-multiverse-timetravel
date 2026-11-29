@@ -25,6 +25,7 @@ import {
   parseTurnFromHash
 } from './multiplayer.js';
 import { MultiverseRenderer } from './renderer.js';
+import { StackRenderer3D } from './renderer3d.js';
 import { GUIDED_LESSONS, PUZZLES, TUTORIAL_PAGES } from './scenarios.js';
 import {
   SocialManager,
@@ -40,6 +41,7 @@ const APP = {
   mode: '2p', // '2p' | 'ai' | 'mp' | 'puzzle' | 'lesson'
   variant: 'standard', // 'standard' | 'fairy' | 'branched'
   theme: DEFAULT_THEME, // '8bit' | 'realistic' | 'sketch'
+  viewMode: 'grid2d', // 'grid2d' | 'stack3d'
   aiLevel: 2,
   aiColor: 'b',
   puzzleIndex: 0,
@@ -96,6 +98,30 @@ const APP = {
   camStartY: 0,
   pinchDist: null,
 
+  // 3D Timeline Stack Camera & Layer State
+  stack3d: {
+    focusedTimeline: 0,
+    showAllTimelines: false,
+    layerSpacing: 78,
+    yaw: -0.58,
+    pitch: 0.54,
+    distance: 640,
+    camTargetX: 0,
+    camTargetY: 0,
+    camTargetZ: 0,
+    targetYaw: -0.58,
+    targetPitch: 0.54,
+    targetDistance: 640,
+    targetX: 0,
+    targetY: 0,
+    targetZ: 0,
+    dragMode: 'orbit',
+    dragStartYaw: -0.58,
+    dragStartPitch: 0.54,
+    dragStartTargetX: 0,
+    dragStartTargetZ: 0
+  },
+
   stars: []
 };
 
@@ -109,6 +135,7 @@ for (let i = 0; i < 120; i++) {
 }
 
 let renderer = null;
+let renderer3d = null;
 const social = new SocialManager();
 let mp = null;
 
@@ -244,6 +271,88 @@ function setSelectedVariant(variantId) {
   });
 }
 
+function renderStackTimelineTabs() {
+  const container = document.getElementById('stackTimelineTabs');
+  if (!container || !APP.mv) return;
+  const keys = Array.from(APP.mv.timelines.keys()).sort((a, b) => b - a);
+  if (keys.length > 0 && !APP.mv.timelines.has(APP.stack3d.focusedTimeline)) {
+    APP.stack3d.focusedTimeline = keys.includes(0) ? 0 : keys[0];
+  }
+
+  container.innerHTML = '';
+  keys.forEach((l) => {
+    const chain = APP.mv.timelines.get(l) || [];
+    const isSelected = l === APP.stack3d.focusedTimeline;
+    const isActive = APP.mv.isTimelineActive(l);
+    const btn = document.createElement('button');
+    btn.className = isSelected
+      ? 'px-2 py-0.5 rounded bg-cyan-600 text-slate-950 border border-cyan-200 text-xs font-bold cursor-pointer'
+      : `px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border ${isActive ? 'border-emerald-500 text-emerald-200' : 'border-slate-600 text-slate-300'} text-xs cursor-pointer`;
+    btn.textContent = `${formatTimeline(l)} (${chain.length})`;
+    btn.onclick = () => {
+      APP.stack3d.focusedTimeline = l;
+      renderStackTimelineTabs();
+      if (renderer3d) renderer3d.resetCamera(true);
+      SFX.play('select');
+    };
+    container.appendChild(btn);
+  });
+}
+
+function setViewMode(mode, playSound = false) {
+  APP.viewMode = mode === 'stack3d' ? 'stack3d' : 'grid2d';
+  const is3d = APP.viewMode === 'stack3d';
+  const btn = document.getElementById('btnViewMode');
+  const bar = document.getElementById('stackControlsBar');
+
+  btn.textContent = is3d ? 'VIEW:3D STACK' : 'VIEW:2D GRID';
+  btn.className = is3d
+    ? 'retro-btn bg-emerald-700 text-white border-emerald-300 px-2 py-1.5 text-[8px]'
+    : 'retro-btn bg-cyan-800 text-cyan-100 border-cyan-300 px-2 py-1.5 text-[8px]';
+
+  if (is3d) {
+    bar.classList.remove('hidden');
+    renderStackTimelineTabs();
+    if (renderer3d) renderer3d.resetCamera(true);
+  } else {
+    bar.classList.add('hidden');
+  }
+  if (playSound) SFX.play('jump');
+}
+
+function focusActiveBoard(boardKey) {
+  if (APP.viewMode === 'stack3d' && renderer3d) {
+    renderer3d.focusBoard(boardKey);
+    renderStackTimelineTabs();
+  } else if (renderer) {
+    renderer.focusBoard(boardKey);
+  }
+}
+
+function focusActiveViewOnPresent(immediate = false, adjustZoom = false) {
+  if (APP.viewMode === 'stack3d' && renderer3d) {
+    if (APP.mv) {
+      const present = APP.mv.getPresentInfo();
+      const playable = APP.mv.getPlayableBoards(APP.mv.activePlayer).filter((b) => b.col === present.col);
+      if (playable.length > 0 && !APP.stack3d.showAllTimelines) {
+        APP.stack3d.focusedTimeline = playable[0].l;
+        renderStackTimelineTabs();
+      }
+    }
+    renderer3d.resetCamera(true);
+  } else if (renderer) {
+    renderer.focusCameraOnPresent(immediate, adjustZoom);
+  }
+}
+
+function fitActiveView(immediate = false) {
+  if (APP.viewMode === 'stack3d' && renderer3d) {
+    renderer3d.resetCamera(false);
+  } else if (renderer) {
+    renderer.fitEntireMultiverse(immediate);
+  }
+}
+
 function isHumanTurn() {
   if (!APP.mv || APP.gameOver || APP.pendingPromoMove || APP.autoSubmitScheduled) return false;
   if (!document.getElementById('privacyOverlay').classList.contains('hidden')) return false;
@@ -341,7 +450,7 @@ function renderMoveLogAndThreats() {
       btn.className =
         'w-full text-left px-2 py-1 rounded bg-rose-900/80 hover:bg-rose-800 border border-rose-400 text-xs text-rose-100 cursor-pointer';
       btn.textContent = `⚠ ${th.isPastKing ? 'PAST KING' : 'KING'} at ${formatTimeline(Number(tl))} T${tt}-${tc.toUpperCase()} ${squareName(th.toX, th.toY)} (by ${PIECE_NAMES[th.attackerType]})`;
-      btn.onclick = () => renderer.focusBoard(th.toKey);
+      btn.onclick = () => focusActiveBoard(th.toKey);
       tList.appendChild(btn);
     });
   }
@@ -351,6 +460,9 @@ function refreshThreatAndHUDState() {
   if (!APP.mv) return;
   APP.postViolations = APP.stagedHistory.length > 0 ? getPostSubmitViolations(APP.mv) : [];
   APP.currentThreats = getCurrentThreats(APP.mv);
+  if (APP.viewMode === 'stack3d') {
+    renderStackTimelineTabs();
+  }
 
   const present = APP.mv.getPresentInfo();
   const { minActiveL, maxActiveL } = APP.mv.getActiveBounds();
@@ -874,7 +986,7 @@ async function commitSubmitTurn() {
   } else {
     showTurnHandoffToast(APP.mv.activePlayer, present);
   }
-  renderer.focusCameraOnPresent(false, false);
+  focusActiveViewOnPresent(false, false);
 
   if (APP.mode === 'ai' && APP.mv.activePlayer === APP.aiColor) {
     runAITurn();
@@ -983,7 +1095,8 @@ function start2PMatch(playSound = true, options = {}) {
 
   updateSelectionOverlay();
   refreshThreatAndHUDState();
-  if (variant === 'branched') renderer.fitEntireMultiverse(true);
+  if (APP.viewMode === 'stack3d' && renderer3d) renderer3d.resetCamera(true);
+  else if (variant === 'branched') renderer.fitEntireMultiverse(true);
   else renderer.setCameraImmediate(BOARD_PX / 2, 0, 1.28);
   if (playSound) SFX.play('submit');
 }
@@ -1011,7 +1124,8 @@ function startAIMatch(aiLevel = 2) {
 
   updateSelectionOverlay();
   refreshThreatAndHUDState();
-  if (APP.variant === 'branched') renderer.fitEntireMultiverse(true);
+  if (APP.viewMode === 'stack3d' && renderer3d) renderer3d.resetCamera(true);
+  else if (APP.variant === 'branched') renderer.fitEntireMultiverse(true);
   else renderer.setCameraImmediate(BOARD_PX / 2, 0, 1.28);
   SFX.play('submit');
 
@@ -1035,7 +1149,7 @@ function enterMultiplayerMatch(initialMv, variant) {
 
   updateSelectionOverlay();
   refreshThreatAndHUDState();
-  renderer.fitEntireMultiverse(true);
+  fitActiveView(true);
   SFX.play('submit');
 }
 
@@ -1072,7 +1186,7 @@ function startPuzzle(index) {
 
   updateSelectionOverlay();
   refreshThreatAndHUDState();
-  renderer.fitEntireMultiverse(true);
+  fitActiveView(true);
 }
 
 function startGuidedLesson(index) {
@@ -1097,7 +1211,7 @@ function startGuidedLesson(index) {
 
   updateSelectionOverlay();
   refreshThreatAndHUDState();
-  renderer.fitEntireMultiverse(true);
+  fitActiveView(true);
 }
 
 /* ============================================================================
@@ -1352,15 +1466,35 @@ function setTutorialTab(idx) {
  * Input Binding & Boot Sequence
  * ============================================================================ */
 
+function findSquareInActiveView(clientX, clientY) {
+  if (APP.viewMode === 'stack3d' && renderer3d) {
+    return renderer3d.findSquareAtScreenPos(clientX, clientY);
+  }
+  return renderer.findSquareAtScreenPos(clientX, clientY);
+}
+
 function bindCanvasEvents(canvas) {
+  canvas.addEventListener('contextmenu', (e) => {
+    if (APP.viewMode === 'stack3d') e.preventDefault();
+  });
+
   canvas.addEventListener('mousedown', (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 && !(APP.viewMode === 'stack3d' && (e.button === 1 || e.button === 2))) return;
     APP.isDragging = true;
     APP.dragMoved = false;
     APP.dragStartX = e.clientX;
     APP.dragStartY = e.clientY;
     APP.camStartX = APP.camX;
     APP.camStartY = APP.camY;
+
+    if (APP.viewMode === 'stack3d') {
+      const s = APP.stack3d;
+      s.dragMode = e.shiftKey || e.button === 2 || e.button === 1 ? 'pan' : 'orbit';
+      s.dragStartYaw = s.yaw;
+      s.dragStartPitch = s.pitch;
+      s.dragStartTargetX = s.camTargetX;
+      s.dragStartTargetZ = s.camTargetZ;
+    }
   });
 
   window.addEventListener('mousemove', (e) => {
@@ -1368,13 +1502,25 @@ function bindCanvasEvents(canvas) {
       const dx = e.clientX - APP.dragStartX;
       const dy = e.clientY - APP.dragStartY;
       if (Math.hypot(dx, dy) > 5) APP.dragMoved = true;
-      APP.camX = APP.targetCamX = APP.camStartX - dx / APP.zoom;
-      APP.camY = APP.targetCamY = APP.camStartY - dy / APP.zoom;
+
+      if (APP.viewMode === 'stack3d') {
+        const s = APP.stack3d;
+        if (s.dragMode === 'pan') {
+          s.camTargetX = s.targetX = s.dragStartTargetX - dx * 0.65;
+          s.camTargetZ = s.targetZ = s.dragStartTargetZ + dy * 0.65;
+        } else {
+          s.yaw = s.targetYaw = s.dragStartYaw - dx * 0.0085;
+          s.pitch = s.targetPitch = Math.max(0.18, Math.min(1.42, s.dragStartPitch + dy * 0.0075));
+        }
+      } else {
+        APP.camX = APP.targetCamX = APP.camStartX - dx / APP.zoom;
+        APP.camY = APP.targetCamY = APP.camStartY - dy / APP.zoom;
+      }
       return;
     }
 
     if (APP.selected && e.target === canvas) {
-      const hit = renderer.findSquareAtScreenPos(e.clientX, e.clientY);
+      const hit = findSquareInActiveView(e.clientX, e.clientY);
       if (hit) {
         APP.hoveredMove =
           APP.selected.moves.find((m) => m.to.key === hit.board.key && m.to.x === hit.x && m.to.y === hit.y) || null;
@@ -1389,7 +1535,7 @@ function bindCanvasEvents(canvas) {
     const wasClick = !APP.dragMoved && e.target === canvas;
     APP.isDragging = false;
     if (wasClick && e.button === 0) {
-      const hit = renderer.findSquareAtScreenPos(e.clientX, e.clientY);
+      const hit = findSquareInActiveView(e.clientX, e.clientY);
       if (hit) {
         selectSquareOnBoard(hit.board, hit.x, hit.y);
       } else {
@@ -1403,6 +1549,12 @@ function bindCanvasEvents(canvas) {
     'wheel',
     (e) => {
       e.preventDefault();
+      if (APP.viewMode === 'stack3d') {
+        const s = APP.stack3d;
+        const factor = e.deltaY < 0 ? 0.9 : 1.11;
+        s.distance = s.targetDistance = Math.max(240, Math.min(1550, s.distance * factor));
+        return;
+      }
       const rect = canvas.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
@@ -1426,6 +1578,11 @@ function bindCanvasEvents(canvas) {
         APP.dragStartY = e.touches[0].clientY;
         APP.camStartX = APP.camX;
         APP.camStartY = APP.camY;
+        if (APP.viewMode === 'stack3d') {
+          APP.stack3d.dragMode = 'orbit';
+          APP.stack3d.dragStartYaw = APP.stack3d.yaw;
+          APP.stack3d.dragStartPitch = APP.stack3d.pitch;
+        }
       } else if (e.touches.length === 2) {
         APP.isDragging = false;
         APP.pinchDist = Math.hypot(
@@ -1444,15 +1601,26 @@ function bindCanvasEvents(canvas) {
         const dx = e.touches[0].clientX - APP.dragStartX;
         const dy = e.touches[0].clientY - APP.dragStartY;
         if (Math.hypot(dx, dy) > 7) APP.dragMoved = true;
-        APP.camX = APP.targetCamX = APP.camStartX - dx / APP.zoom;
-        APP.camY = APP.targetCamY = APP.camStartY - dy / APP.zoom;
+        if (APP.viewMode === 'stack3d') {
+          const s = APP.stack3d;
+          s.yaw = s.targetYaw = s.dragStartYaw - dx * 0.0085;
+          s.pitch = s.targetPitch = Math.max(0.18, Math.min(1.42, s.dragStartPitch + dy * 0.0075));
+        } else {
+          APP.camX = APP.targetCamX = APP.camStartX - dx / APP.zoom;
+          APP.camY = APP.targetCamY = APP.camStartY - dy / APP.zoom;
+        }
       } else if (e.touches.length === 2 && APP.pinchDist) {
         const newDist = Math.hypot(
           e.touches[0].clientX - e.touches[1].clientX,
           e.touches[0].clientY - e.touches[1].clientY
         );
         const ratio = newDist / APP.pinchDist;
-        APP.zoom = APP.targetZoom = Math.max(0.32, Math.min(2.4, APP.zoom * ratio));
+        if (APP.viewMode === 'stack3d') {
+          const s = APP.stack3d;
+          s.distance = s.targetDistance = Math.max(240, Math.min(1550, s.distance / ratio));
+        } else {
+          APP.zoom = APP.targetZoom = Math.max(0.32, Math.min(2.4, APP.zoom * ratio));
+        }
         APP.pinchDist = newDist;
       }
     },
@@ -1462,7 +1630,7 @@ function bindCanvasEvents(canvas) {
   canvas.addEventListener('touchend', (e) => {
     if (APP.isDragging && !APP.dragMoved && e.changedTouches.length === 1) {
       const t = e.changedTouches[0];
-      const hit = renderer.findSquareAtScreenPos(t.clientX, t.clientY);
+      const hit = findSquareInActiveView(t.clientX, t.clientY);
       if (hit) selectSquareOnBoard(hit.board, hit.x, hit.y);
       else {
         APP.selected = null;
@@ -1475,6 +1643,27 @@ function bindCanvasEvents(canvas) {
 }
 
 function bindUIControls() {
+  // 2D Grid <-> 3D Timeline Stack View Switcher & Stack Bar
+  document.getElementById('btnViewMode').onclick = () => {
+    setViewMode(APP.viewMode === 'stack3d' ? 'grid2d' : 'stack3d', true);
+  };
+  document.getElementById('btnStackAllTimelines').onclick = function () {
+    APP.stack3d.showAllTimelines = !APP.stack3d.showAllTimelines;
+    this.textContent = APP.stack3d.showAllTimelines ? 'ALL STACKS:ON' : 'ALL STACKS:OFF';
+    this.className = APP.stack3d.showAllTimelines
+      ? 'px-2 py-0.5 rounded bg-emerald-800 hover:bg-emerald-700 border border-emerald-400 text-xs text-white font-bold'
+      : 'px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-500 text-xs text-slate-200';
+    if (renderer3d) renderer3d.resetCamera(false);
+    SFX.play('select');
+  };
+  document.getElementById('rangeStackSpacing').oninput = function () {
+    APP.stack3d.layerSpacing = Number(this.value) || 78;
+  };
+  document.getElementById('btnStackResetView').onclick = () => {
+    if (renderer3d) renderer3d.resetCamera(true);
+    SFX.play('select');
+  };
+
   // Graphic Style Switcher
   document.getElementById('btnThemeCycle').onclick = () => {
     const idx = THEME_ORDER.indexOf(APP.theme);
@@ -1925,13 +2114,21 @@ function bindUIControls() {
 
   // Camera & Piece Inspector Buttons
   document.getElementById('btnZoomIn').onclick = () => {
-    APP.targetZoom = Math.min(2.4, APP.targetZoom * 1.22);
+    if (APP.viewMode === 'stack3d') {
+      APP.stack3d.targetDistance = Math.max(240, APP.stack3d.targetDistance * 0.82);
+    } else {
+      APP.targetZoom = Math.min(2.4, APP.targetZoom * 1.22);
+    }
   };
   document.getElementById('btnZoomOut').onclick = () => {
-    APP.targetZoom = Math.max(0.32, APP.targetZoom / 1.22);
+    if (APP.viewMode === 'stack3d') {
+      APP.stack3d.targetDistance = Math.min(1550, APP.stack3d.targetDistance * 1.22);
+    } else {
+      APP.targetZoom = Math.max(0.32, APP.targetZoom / 1.22);
+    }
   };
-  document.getElementById('btnFitAll').onclick = () => renderer.fitEntireMultiverse(false);
-  document.getElementById('btnFocusPresent').onclick = () => renderer.focusCameraOnPresent(false, true);
+  document.getElementById('btnFitAll').onclick = () => fitActiveView(false);
+  document.getElementById('btnFocusPresent').onclick = () => focusActiveViewOnPresent(false, true);
   document.getElementById('btnToggleArrows').onclick = function () {
     APP.showArrows = !APP.showArrows;
     this.textContent = APP.showArrows ? 'ARROWS:ON' : 'ARROWS:OFF';
@@ -1996,6 +2193,33 @@ function bindUIControls() {
 
     if (anyModalOpen) return;
 
+    if (e.key === 'v' || e.key === 'V') {
+      setViewMode(APP.viewMode === 'stack3d' ? 'grid2d' : 'stack3d', true);
+      return;
+    }
+
+    if (APP.viewMode === 'stack3d') {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+        APP.stack3d.targetYaw -= 0.14;
+      } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+        APP.stack3d.targetYaw += 0.14;
+      } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+        APP.stack3d.targetZ += 40;
+      } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+        APP.stack3d.targetZ -= 40;
+      } else if (e.code === 'Space') {
+        e.preventDefault();
+        if (canSubmitCurrentTurn() && !APP.autoSubmitScheduled && !APP.aiBusy) {
+          commitSubmitTurn();
+        }
+      } else if (e.key === 'z' || e.key === 'Z') {
+        if (APP.stagedHistory.length > 0 && !APP.aiBusy && !APP.autoSubmitScheduled) {
+          undoStagedMove();
+        }
+      }
+      return;
+    }
+
     const step = 54 / APP.zoom;
     if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
       APP.camX = APP.targetCamX -= step;
@@ -2053,11 +2277,13 @@ async function handleIncomingUrlLinks() {
 
 async function boot() {
   const canvas = document.getElementById('multiverseCanvas');
-  renderer = new MultiverseRenderer(canvas, APP, {
+  const viewCallbacks = {
     isHumanTurn,
     canSubmitCurrentTurn,
     isBoardFlipped
-  });
+  };
+  renderer = new MultiverseRenderer(canvas, APP, viewCallbacks);
+  renderer3d = new StackRenderer3D(canvas, APP, viewCallbacks);
 
   mp = new MultiplayerClient({
     onRemoteState: (serialized) => {
@@ -2070,7 +2296,7 @@ async function boot() {
         syncMultiplayerNamesFromClient();
         updateSelectionOverlay();
         refreshThreatAndHUDState();
-        renderer.focusCameraOnPresent(false, false);
+        focusActiveViewOnPresent(false, false);
         SFX.play('move');
       } catch {
         // Ignore invalid remote payload
@@ -2106,7 +2332,16 @@ async function boot() {
   setTutorialTab(0);
   renderFriendsAndChallengesUI();
   start2PMatch(false);
-  renderer.startLoop();
+
+  function renderLoop(timestamp) {
+    if (APP.viewMode === 'stack3d') {
+      renderer3d.render(timestamp);
+    } else {
+      renderer.renderFrame(timestamp);
+    }
+    requestAnimationFrame(renderLoop);
+  }
+  requestAnimationFrame(renderLoop);
 
   await mp.detectLanServer();
   if (mp.lanAvailable) {

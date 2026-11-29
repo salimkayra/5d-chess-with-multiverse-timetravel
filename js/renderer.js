@@ -306,6 +306,11 @@ export class MultiverseRenderer {
   }
 
   render(timestamp) {
+    this.renderFrame(timestamp);
+    requestAnimationFrame(this._boundRender);
+  }
+
+  renderFrame(timestamp) {
     const ctx = this.ctx;
     const app = this.app;
     const themeId = app.theme || '8bit';
@@ -323,7 +328,6 @@ export class MultiverseRenderer {
     this.drawBackdrop(W, H, theme);
 
     if (!app.mv) {
-      requestAnimationFrame(this._boundRender);
       return;
     }
 
@@ -710,6 +714,5 @@ export class MultiverseRenderer {
     }
 
     ctx.restore();
-    requestAnimationFrame(this._boundRender);
   }
 }
