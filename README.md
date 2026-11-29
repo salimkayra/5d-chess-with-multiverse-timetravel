@@ -38,7 +38,15 @@ Then open **[http://localhost:8000/](http://localhost:8000/)** in your browser.
 
 ---
 
-## Graphic Styles (Switch Live Anytime)
+## Graphic Styles & 3D Timeline Stack View
+
+### 3D Timeline Stack View (`VIEW: 3D STACK` / Press `V`)
+Toggle between the classic **2D Multiverse Grid** and an interactive **3D Timeline Stack Render** anytime:
+- Stacks all chronological boards in a timeline (`T1-W → T1-B → T2-W ...`) vertically into a 3D perspective tower with extruded board slabs, volumetric lighting, cast shadows, glowing Present halo rings, and vertical time-corridor beams.
+- **Direct 3D Play:** Click any square on any stacked board to select pieces and play spatial or time-travel moves directly in 3D.
+- **3D Controls:** Drag to **orbit** (yaw/pitch), `Shift+Drag` (or `W`/`S`) to **lift/pan** up and down the stack, scroll/pinch to **zoom**, pick any timeline tab (`L+1`, `L0`, `L-1`), toggle **`ALL STACKS:ON`** to view every timeline side-by-side in 3D, or adjust the **`GAP`** slider.
+
+### Graphic Styles (Switch Live Anytime)
 
 Click **`STYLE: 8-BIT`** in the top bar (or pick a card inside **MODES**) to transform the entire multiverse canvas, pieces, boards, move markers, and HUD instantly:
 
@@ -105,8 +113,9 @@ Play as White or Black in any variant against 5 distinct AI tiers:
 
 | Action | Control |
 | --- | --- |
-| Select piece / play move | Left-click or tap square (or click 4D jump chips in inspector) |
-| Pan multiverse camera | Click-drag, touch-drag, `WASD`, or Arrow keys |
+| Select piece / play move | Left-click or tap square in 2D Grid or 3D Stack (or click 4D jump chips in inspector) |
+| Toggle 2D Grid / 3D Timeline Stack | **`V`** or **`VIEW:2D GRID / 3D STACK`** button |
+| Pan (2D) / Orbit & Lift (3D) | Click-drag (`Shift+Drag` to lift in 3D), touch-drag, `WASD`, or Arrow keys |
 | Zoom camera | Mouse wheel, pinch-to-zoom, or `+` / `-` HUD buttons |
 | Submit staged turn | `Space` or **SUBMIT TURN** button |
 | Undo last staged move | `Z` or **UNDO STAGED** button |
@@ -131,19 +140,17 @@ The test suite validates:
 
 ---
 
-## Push to GitHub & Activate GitHub Pages
+## GitHub Repository & GitHub Pages Deployment
 
-1. **Configure Git author (if not already set):**
+- **Repository:** `https://github.com/salimkayra/5d-chess-with-multiverse-timetravel.git`
+- **Live GitHub Pages URL (once enabled):** `https://salimkayra.github.io/5d-chess-with-multiverse-timetravel/`
+
+1. **Push `main` to GitHub:**
    ```bash
-   git config user.name "Your Name"
-   git config user.email "you@example.com"
-   ```
-2. **Add your remote and push `main`:**
-   ```bash
-   git remote add origin https://github.com/<your-username>/<your-repo>.git
+   git remote add origin https://github.com/salimkayra/5d-chess-with-multiverse-timetravel.git
    git push -u origin main
    ```
-3. **Activate GitHub Pages:**
+2. **Activate GitHub Pages:**
    - Open your GitHub repository → **Settings** → **Pages**
    - Under **Build and deployment → Source**, select **GitHub Actions**
    - Push to `main` (or trigger **Test and Deploy to GitHub Pages** under **Actions**) to run `pytest` and deploy automatically!
