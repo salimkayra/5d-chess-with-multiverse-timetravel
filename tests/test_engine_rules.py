@@ -452,3 +452,52 @@ def test_social_friends_challenges_and_multiplayer_turn_links() -> None:
         assert.equal(parseTurnFromHash(turnUrl.slice(turnUrl.indexOf('#'))).meta.whiteName, 'PlayerOne');
         """
     )
+
+
+def test_3d_timeline_stack_projection_and_ray_picking() -> None:
+    _run_node(
+        """
+        import assert from 'node:assert/strict';
+        import { PUZZLES } from './js/scenarios.js';
+        import {
+          computeCameraBasis,
+          computeStackLayout,
+          projectPoint3D,
+          squareCenter3D,
+          pickSquareInStack3D
+        } from './js/renderer3d.js';
+
+        // 1. Single-timeline 3D stack layout (Puzzle #1 has 5 chronological boards on L0)
+        const mv1 = PUZZLES[0].build();
+        const single = computeStackLayout(mv1, 0, false, 80);
+        assert.equal(single.length, 5);
+        assert.deepEqual(single.map(e => e.z), [0, 80, 160, 240, 320]);
+
+        // 2. Multi-timeline side-by-side 3D stack layout (Puzzle #4 has L-1, L0, L+1)
+        const mv4 = PUZZLES[3].build();
+        const allStacks = computeStackLayout(mv4, 0, true, 75);
+        const uniqueTimelines = new Set(allStacks.map(e => e.l));
+        assert.deepEqual([...uniqueTimelines].sort((a, b) => a - b), [-1, 0, 1]);
+
+        // 3. Exact 3D projection -> ray-plane inverse square picking (normal & flipped)
+        const W = 1280;
+        const H = 720;
+        const focal = Math.min(W, H) * 1.05;
+        const cam = { yaw: -0.58, pitch: 0.56, distance: 780, targetX: 0, targetY: 0, targetZ: 160 };
+        const basis = computeCameraBasis(cam);
+
+        const topBoard = single[4];
+        for (const flipped of [false, true]) {
+          for (const [x, y] of [[0, 0], [4, 0], [3, 4], [7, 7]]) {
+            const pt = squareCenter3D(topBoard, x, y, flipped);
+            const screen = projectPoint3D(pt, basis, W, H, focal);
+            assert.ok(screen, 'Projected square must be in front of camera');
+            const hit = pickSquareInStack3D(screen.sx, screen.sy, W, H, cam, single, flipped);
+            assert.ok(hit, 'Ray-plane pick must hit projected square');
+            assert.equal(hit.board.key, topBoard.board.key);
+            assert.equal(hit.x, x);
+            assert.equal(hit.y, y);
+          }
+        }
+        """
+    )
