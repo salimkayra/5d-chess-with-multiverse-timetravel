@@ -1,0 +1,11 @@
+[project]
+name = "8bit-5d-chess"
+version = "0.1.0"
+description = "8-Bit 5D Chess With Multiverse Time Travel — static web game with Python venv dev and test tooling"
+readme = "README.md"
+requires-python = ">=3.9"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-v"
