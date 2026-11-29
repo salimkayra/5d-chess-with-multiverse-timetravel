@@ -1,26 +1,45 @@
 /* ============================================================================
- * 8-Bit 5D Chess — Application Controller, Input & HUD Orchestration
+ * 8-Bit 5D Chess — Application Controller, Themes, Social, Multiplayer & HUD
  * ============================================================================ */
 
-import { AI_TIER_NAMES, BOARD_PX, PIECE_NAMES } from './constants.js';
+import { AI_TIER_NAMES, BOARD_PX, GAME_VARIANTS, PIECE_NAMES } from './constants.js';
 import { computeAIMoveset } from './ai.js';
 import { SFX } from './audio.js';
 import {
   Multiverse,
   applyMoveToMultiverse,
+  deserializeMultiverse,
+  formatMoveNotation,
   formatTimeline,
   generatePieceMovesFromBoard,
   getCurrentThreats,
   getPostSubmitViolations,
   hasAnyLegalMoveset,
+  serializeMultiverse,
   squareName
 } from './engine.js';
+import {
+  MultiplayerClient,
+  buildTurnShareUrl,
+  decodeTurnToken,
+  parseTurnFromHash
+} from './multiplayer.js';
 import { MultiverseRenderer } from './renderer.js';
 import { GUIDED_LESSONS, PUZZLES, TUTORIAL_PAGES } from './scenarios.js';
-import { SPRITE_CACHE, buildSprites } from './sprites.js';
+import {
+  SocialManager,
+  buildChallengeShareUrl,
+  parseChallengeFromHash
+} from './social.js';
+import { buildSprites, drawSpriteToCanvas } from './sprites.js';
+import { DEFAULT_THEME, THEME_ORDER, getTheme } from './themes.js';
+
+const THEME_STORAGE_KEY = '5d_chess_theme_v1';
 
 const APP = {
-  mode: '2p', // '2p' | 'ai' | 'puzzle' | 'lesson'
+  mode: '2p', // '2p' | 'ai' | 'mp' | 'puzzle' | 'lesson'
+  variant: 'standard', // 'standard' | 'fairy' | 'branched'
+  theme: DEFAULT_THEME, // '8bit' | 'realistic' | 'sketch'
   aiLevel: 2,
   aiColor: 'b',
   puzzleIndex: 0,
@@ -28,21 +47,33 @@ const APP = {
   aiBusy: false,
   gameOver: false,
 
+  // Player names & friend opponent tracking
+  playerNames: { w: 'P1 White', b: 'P2 Black' },
+  opponentFriendCode: null,
+
   // Pass-and-Play & UX Toggles
   autoSubmit: true,
   flipForBlack: false,
+  privacyCurtain: false,
   showArrows: true,
+
+  // Optional Match Clocks (in seconds)
+  clockMinutes: 0,
+  clockSec: { w: 0, b: 0 },
+  clockIntervalId: null,
 
   // Multiverse & Dual Undo Stacks
   turnHistory: [],
   turnStartMv: null,
   stagedHistory: [],
+  stagedNotations: [],
   mv: null,
 
   // Active Selection & Threats
   selected: null,
   hoveredMove: null,
   pendingPromoMove: null,
+  pendingIncomingChallenge: null,
   currentThreats: [],
   postViolations: [],
 
@@ -78,6 +109,12 @@ for (let i = 0; i < 120; i++) {
 }
 
 let renderer = null;
+const social = new SocialManager();
+let mp = null;
+
+/* ============================================================================
+ * Utilities, Timers & Graphic Style Theme Management
+ * ============================================================================ */
 
 function scheduleTimer(fn, delayMs) {
   const id = setTimeout(() => {
@@ -96,15 +133,129 @@ function clearAllTimers() {
   document.getElementById('aiThinkingOverlay').classList.add('hidden');
 }
 
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback below
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  document.body.appendChild(ta);
+  ta.select();
+  const ok = document.execCommand('copy');
+  document.body.removeChild(ta);
+  return ok;
+}
+
+function formatClock(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}:${String(rem).padStart(2, '0')}`;
+}
+
+function stopClock() {
+  if (APP.clockIntervalId) {
+    clearInterval(APP.clockIntervalId);
+    APP.clockIntervalId = null;
+  }
+}
+
+function initClock(minutes) {
+  stopClock();
+  APP.clockMinutes = Number(minutes || 0);
+  const wrap = document.getElementById('hudClockWrap');
+  if (APP.clockMinutes <= 0) {
+    wrap.classList.add('hidden');
+    wrap.classList.remove('flex');
+    return;
+  }
+  APP.clockSec = { w: APP.clockMinutes * 60, b: APP.clockMinutes * 60 };
+  wrap.classList.remove('hidden');
+  wrap.classList.add('flex');
+  renderClocks();
+
+  APP.clockIntervalId = setInterval(() => {
+    if (!APP.mv || APP.gameOver || APP.mode === 'puzzle' || APP.mode === 'lesson') return;
+    if (!document.getElementById('privacyOverlay').classList.contains('hidden')) return;
+    const active = APP.mv.activePlayer;
+    APP.clockSec[active] = Math.max(0, APP.clockSec[active] - 1);
+    renderClocks();
+    if (APP.clockSec[active] <= 0) {
+      stopClock();
+      const winnerColor = active === 'w' ? 'b' : 'w';
+      const winnerName = APP.playerNames[winnerColor] || (winnerColor === 'w' ? 'WHITE' : 'BLACK');
+      SFX.play('win');
+      showGameOver(
+        'TIME EXPIRED',
+        `${winnerName.toUpperCase()} WINS ON TIME!`,
+        `${APP.playerNames[active]} ran out of time on the multiverse clock.`
+      );
+    }
+  }, 1000);
+}
+
+function renderClocks() {
+  document.getElementById('hudClockW').textContent = formatClock(APP.clockSec.w);
+  document.getElementById('hudClockB').textContent = formatClock(APP.clockSec.b);
+}
+
+function applyTheme(themeId, persist = true) {
+  const theme = getTheme(themeId);
+  APP.theme = theme.id;
+  document.body.dataset.theme = theme.id;
+  document.getElementById('btnThemeCycle').textContent = `STYLE:${theme.label}`;
+
+  document.querySelectorAll('.theme-pick-btn').forEach((btn) => {
+    const active = btn.dataset.themeId === theme.id;
+    btn.classList.toggle('ring-2', active);
+    btn.classList.toggle('ring-white', active);
+  });
+
+  drawSpriteToCanvas(document.getElementById('logoSprite'), 'w', 'N', APP.theme);
+  drawSpriteToCanvas(
+    document.getElementById('profileAvatarCanvas'),
+    'w',
+    social.getProfile().avatarPiece,
+    APP.theme
+  );
+  updateSelectionOverlay();
+
+  if (persist) {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme.id);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function setSelectedVariant(variantId) {
+  APP.variant = GAME_VARIANTS[variantId] ? variantId : 'standard';
+  document.querySelectorAll('.variant-pick-btn').forEach((btn) => {
+    const active = btn.dataset.variant === APP.variant;
+    btn.className = active
+      ? 'variant-pick-btn px-2.5 py-1 rounded bg-emerald-800 text-white border border-emerald-400 text-xs sm:text-sm font-bold'
+      : 'variant-pick-btn px-2.5 py-1 rounded bg-slate-800 text-slate-200 border border-slate-600 text-xs sm:text-sm hover:bg-slate-700';
+  });
+}
+
 function isHumanTurn() {
   if (!APP.mv || APP.gameOver || APP.pendingPromoMove || APP.autoSubmitScheduled) return false;
+  if (!document.getElementById('privacyOverlay').classList.contains('hidden')) return false;
   if (APP.mode === '2p') return true;
   if (APP.mode === 'ai') return APP.mv.activePlayer !== APP.aiColor && !APP.aiBusy;
+  if (APP.mode === 'mp') return mp && mp.localSide === APP.mv.activePlayer;
   if (APP.mode === 'puzzle' || APP.mode === 'lesson') return APP.mv.activePlayer === 'w';
   return true;
 }
 
 function isBoardFlipped() {
+  if (APP.mode === 'mp' && mp && mp.localSide === 'b') return true;
   return APP.flipForBlack && APP.mode === '2p' && Boolean(APP.mv) && APP.mv.activePlayer === 'b';
 }
 
@@ -115,22 +266,19 @@ function canSubmitCurrentTurn() {
   return getPostSubmitViolations(APP.mv).length === 0;
 }
 
+/* ============================================================================
+ * HUD, 5D Move Log, Threat Inspector & Selection Overlays
+ * ============================================================================ */
+
 function showTurnHandoffToast(nextColor, present) {
   const toast = document.getElementById('turnHandoffToast');
-  const kCanvas = document.getElementById('toastKingSprite');
-  const kCtx = kCanvas.getContext('2d');
-  kCtx.clearRect(0, 0, 16, 16);
-  kCtx.imageSmoothingEnabled = false;
-  kCtx.drawImage(SPRITE_CACHE[nextColor + 'K'], 0, 0);
+  drawSpriteToCanvas(document.getElementById('toastKingSprite'), nextColor, 'K', APP.theme);
 
   const titleEl = document.getElementById('toastTitle');
   const subEl = document.getElementById('toastSubtitle');
+  const nextName = APP.playerNames[nextColor] || (nextColor === 'w' ? 'WHITE' : 'BLACK');
 
-  if (APP.mode === '2p') {
-    titleEl.textContent = nextColor === 'w' ? "P1: WHITE'S TURN" : "P2: BLACK'S TURN";
-  } else {
-    titleEl.textContent = nextColor === 'w' ? "WHITE'S TURN" : "BLACK'S TURN";
-  }
+  titleEl.textContent = `${nextName.toUpperCase()}'S TURN`;
   titleEl.className =
     nextColor === 'w'
       ? 'font-pixel text-[10px] sm:text-xs text-amber-300'
@@ -143,6 +291,60 @@ function showTurnHandoffToast(nextColor, present) {
   toast.classList.remove('hidden');
   void toast.offsetWidth;
   toast.classList.add('handoff-toast-anim');
+}
+
+function renderMoveLogAndThreats() {
+  if (!APP.mv) return;
+  const listEl = document.getElementById('moveLogList');
+  const entries = APP.mv.moveLog || [];
+
+  if (entries.length === 0 && APP.stagedNotations.length === 0) {
+    listEl.innerHTML = '<div class="text-slate-400 italic">No committed turns yet.</div>';
+  } else {
+    listEl.innerHTML = '';
+    entries.forEach((entry, idx) => {
+      const row = document.createElement('div');
+      row.className =
+        'p-1.5 rounded bg-slate-900/70 border border-slate-700/80 flex flex-col gap-0.5';
+      const head = document.createElement('div');
+      head.className = entry.color === 'w' ? 'text-amber-300 font-bold text-xs' : 'text-cyan-300 font-bold text-xs';
+      head.textContent = `#${idx + 1} ${entry.color === 'w' ? 'WHITE' : 'BLACK'}`;
+      const body = document.createElement('div');
+      body.className = 'text-slate-200 text-xs break-words';
+      body.textContent = entry.moves.join(' , ');
+      row.appendChild(head);
+      row.appendChild(body);
+      listEl.appendChild(row);
+    });
+
+    if (APP.stagedNotations.length > 0) {
+      const stagedRow = document.createElement('div');
+      stagedRow.className = 'p-1.5 rounded bg-emerald-950/50 border border-emerald-500/70 text-xs text-emerald-200';
+      stagedRow.textContent = `STAGED: ${APP.stagedNotations.join(' , ')}`;
+      listEl.appendChild(stagedRow);
+    }
+    listEl.scrollTop = listEl.scrollHeight;
+  }
+
+  // Click-to-focus Threat Inspector
+  const threats = APP.postViolations.length > 0 ? APP.postViolations : APP.currentThreats;
+  const box = document.getElementById('threatInspectorBox');
+  const tList = document.getElementById('threatInspectorList');
+  if (threats.length === 0) {
+    box.classList.add('hidden');
+  } else {
+    box.classList.remove('hidden');
+    tList.innerHTML = '';
+    threats.slice(0, 6).forEach((th) => {
+      const btn = document.createElement('button');
+      const [tl, tt, tc] = th.toKey.split(',');
+      btn.className =
+        'w-full text-left px-2 py-1 rounded bg-rose-900/80 hover:bg-rose-800 border border-rose-400 text-xs text-rose-100 cursor-pointer';
+      btn.textContent = `⚠ ${th.isPastKing ? 'PAST KING' : 'KING'} at ${formatTimeline(Number(tl))} T${tt}-${tc.toUpperCase()} ${squareName(th.toX, th.toY)} (by ${PIECE_NAMES[th.attackerType]})`;
+      btn.onclick = () => renderer.focusBoard(th.toKey);
+      tList.appendChild(btn);
+    });
+  }
 }
 
 function refreshThreatAndHUDState() {
@@ -162,6 +364,9 @@ function refreshThreatAndHUDState() {
   } else if (APP.mode === 'ai') {
     modeBadge.textContent = `VS AI LV.${APP.aiLevel}`;
     modeBadge.className = 'px-1.5 py-0.5 rounded bg-indigo-900/90 border border-indigo-400 text-indigo-200 font-bold';
+  } else if (APP.mode === 'mp') {
+    modeBadge.textContent = `LIVE ${mp?.roomCode || 'MP'}`;
+    modeBadge.className = 'px-1.5 py-0.5 rounded bg-violet-900/90 border border-violet-400 text-violet-200 font-bold';
   } else if (APP.mode === 'lesson') {
     modeBadge.textContent = `LESSON ${APP.lessonIndex + 1}/${GUIDED_LESSONS.length}`;
     modeBadge.className = 'px-1.5 py-0.5 rounded bg-amber-900/90 border border-amber-400 text-amber-200 font-bold';
@@ -170,6 +375,8 @@ function refreshThreatAndHUDState() {
     modeBadge.className = 'px-1.5 py-0.5 rounded bg-fuchsia-900/90 border border-fuchsia-400 text-fuchsia-200 font-bold';
   }
 
+  const varInfo = GAME_VARIANTS[APP.mv.variant || APP.variant] || GAME_VARIANTS.standard;
+  document.getElementById('hudVariantBadge').textContent = varInfo.shortLabel;
   document.getElementById('hudBoundsText').textContent =
     `ACTIVE: [${formatTimeline(minActiveL)}..${formatTimeline(maxActiveL)}]`;
   document.getElementById('hudPlayableCount').textContent = `PLAYABLE: ${remainingPlayable}`;
@@ -177,24 +384,23 @@ function refreshThreatAndHUDState() {
   const bannerBox = document.getElementById('turnBannerBox');
   const swatch = document.getElementById('turnSwatch');
   const bannerText = document.getElementById('hudTurnBannerText');
+  const actorName = APP.playerNames[APP.mv.activePlayer] || (isWhite ? 'White' : 'Black');
 
   if (isWhite) {
     bannerBox.className =
       'flex items-center gap-2 sm:gap-3 px-3 py-1.5 rounded-lg border-2 bg-amber-950/75 border-amber-400 transition-colors duration-200';
     swatch.className = 'w-3.5 h-3.5 rounded-sm bg-amber-100 border-2 border-amber-500 inline-block shrink-0';
-    bannerText.className = 'font-pixel text-[9px] sm:text-[11px] text-amber-200 tracking-wide';
-    bannerText.textContent = APP.mode === '2p' ? 'P1: WHITE TO MOVE' : "WHITE'S TURN";
+    bannerText.className = 'font-pixel text-[9px] sm:text-[10px] text-amber-200 tracking-wide';
+    bannerText.textContent = `${actorName.toUpperCase()} TO MOVE`;
   } else {
     bannerBox.className =
       'flex items-center gap-2 sm:gap-3 px-3 py-1.5 rounded-lg border-2 bg-cyan-950/80 border-cyan-400 transition-colors duration-200';
     swatch.className = 'w-3.5 h-3.5 rounded-sm bg-indigo-950 border-2 border-cyan-400 inline-block shrink-0';
-    bannerText.className = 'font-pixel text-[9px] sm:text-[11px] text-cyan-200 tracking-wide';
+    bannerText.className = 'font-pixel text-[9px] sm:text-[10px] text-cyan-200 tracking-wide';
     bannerText.textContent =
-      APP.mode === '2p'
-        ? 'P2: BLACK TO MOVE'
-        : APP.mode === 'ai' && APP.aiColor === 'b'
-          ? 'AI: BLACK THINKING'
-          : "BLACK'S TURN";
+      APP.mode === 'ai' && APP.aiColor === 'b'
+        ? 'AI: BLACK THINKING'
+        : `${actorName.toUpperCase()} TO MOVE`;
   }
 
   document.getElementById('hudPresentText').textContent = `T${present.t}-${present.color.toUpperCase()}`;
@@ -203,7 +409,7 @@ function refreshThreatAndHUDState() {
   document.getElementById('stagedCountBadge').textContent = `STAGED: ${stagedCount}`;
   document.getElementById('btnUndoStaged').disabled = stagedCount === 0 || APP.aiBusy || APP.autoSubmitScheduled;
   document.getElementById('btnResetStaged').disabled = stagedCount === 0 || APP.aiBusy || APP.autoSubmitScheduled;
-  document.getElementById('btnUndoTurn').disabled = APP.turnHistory.length === 0;
+  document.getElementById('btnUndoTurn').disabled = APP.turnHistory.length === 0 || APP.mode === 'mp';
 
   const legalSubmit = canSubmitCurrentTurn();
   const submitBtn = document.getElementById('btnSubmitTurn');
@@ -211,13 +417,21 @@ function refreshThreatAndHUDState() {
   const statusMsg = document.getElementById('statusMessage');
 
   submitBtn.classList.remove('btn-submit-ready');
+  renderMoveLogAndThreats();
 
   if (APP.gameOver) {
     submitBtn.disabled = true;
     return;
   }
 
-  const actorLabel = APP.mode === '2p' ? (isWhite ? 'P1 White' : 'P2 Black') : isWhite ? 'White' : 'Black';
+  if (APP.mode === 'mp' && mp && mp.localSide !== APP.mv.activePlayer) {
+    submitBtn.disabled = true;
+    statusBadge.className =
+      'px-2 py-0.5 rounded font-pixel text-[8px] sm:text-[9px] bg-violet-950 text-violet-200 border border-violet-400 shrink-0';
+    statusBadge.textContent = 'WAITING OPP';
+    statusMsg.textContent = `Waiting for ${actorName} to commit their turn in room ${mp.roomCode}...`;
+    return;
+  }
 
   if (APP.postViolations.length > 0) {
     submitBtn.disabled = true;
@@ -226,8 +440,8 @@ function refreshThreatAndHUDState() {
     statusBadge.textContent = 'ILLEGAL CHECK!';
     const past = APP.postViolations.some((v) => v.isPastKing);
     statusMsg.textContent = past
-      ? `Blocked: ${actorLabel}'s PAST KING is capturable across time (see crimson laser)! Click UNDO STAGED [Z].`
-      : `Blocked: ${actorLabel}'s King is left in check (see crimson laser)! Click UNDO STAGED [Z].`;
+      ? `Blocked: ${actorName}'s PAST KING is capturable across time (see crimson laser)! Click UNDO STAGED [Z].`
+      : `Blocked: ${actorName}'s King is left in check (see crimson laser)! Click UNDO STAGED [Z].`;
   } else if (legalSubmit) {
     submitBtn.disabled = APP.aiBusy || APP.autoSubmitScheduled;
     submitBtn.classList.add('btn-submit-ready');
@@ -245,15 +459,15 @@ function refreshThreatAndHUDState() {
     statusBadge.textContent = 'IN CHECK!';
     const past = APP.currentThreats.some((v) => v.isPastKing);
     statusMsg.textContent = past
-      ? `${actorLabel}'s Past King is under 4D attack! Capture attacker, block ray, or rewind The Present!`
-      : `${actorLabel} is in check! Protect your King and shift The Present from T${present.t}-${present.color.toUpperCase()}.`;
+      ? `${actorName}'s Past King is under 4D attack! Capture attacker, block ray, or rewind The Present!`
+      : `${actorName} is in check! Protect your King and shift The Present from T${present.t}-${present.color.toUpperCase()}.`;
   } else {
     submitBtn.disabled = true;
     statusBadge.className = isWhite
       ? 'px-2 py-0.5 rounded font-pixel text-[8px] sm:text-[9px] bg-amber-950 text-amber-300 border border-amber-400 shrink-0'
       : 'px-2 py-0.5 rounded font-pixel text-[8px] sm:text-[9px] bg-cyan-950 text-cyan-300 border border-cyan-400 shrink-0';
     statusBadge.textContent = isWhite ? 'WHITE MOVE' : 'BLACK MOVE';
-    statusMsg.textContent = `${actorLabel}: Select a piece on a playable board at T${present.t}-${present.color.toUpperCase()} (${remainingPlayable} playable).`;
+    statusMsg.textContent = `${actorName}: Select a piece on a playable board at T${present.t}-${present.color.toUpperCase()} (${remainingPlayable} playable).`;
   }
 }
 
@@ -277,11 +491,7 @@ function updateSelectionOverlay() {
   }
 
   card.classList.remove('hidden');
-  const spCanvas = document.getElementById('selectedSpriteCanvas');
-  const sCtx = spCanvas.getContext('2d');
-  sCtx.clearRect(0, 0, 16, 16);
-  sCtx.imageSmoothingEnabled = false;
-  sCtx.drawImage(SPRITE_CACHE[p.color + p.type], 0, 0);
+  drawSpriteToCanvas(document.getElementById('selectedSpriteCanvas'), p.color, p.type, APP.theme);
 
   const pTitle = document.getElementById('selectedPieceTitle');
   pTitle.textContent = `${p.color === 'w' ? 'WHITE' : 'BLACK'} ${PIECE_NAMES[p.type]}`;
@@ -325,6 +535,10 @@ function updateSelectionOverlay() {
     jumpWrap.classList.add('hidden');
   }
 }
+
+/* ============================================================================
+ * Move Execution, Staging, Dual Undo & Turn Commit
+ * ============================================================================ */
 
 function selectSquareOnBoard(board, x, y) {
   if (!isHumanTurn()) return;
@@ -371,18 +585,19 @@ function openPromotionPicker(move) {
   header.textContent = `PROMOTE ${move.color === 'w' ? 'WHITE' : 'BLACK'} PAWN`;
   header.className = move.color === 'w' ? 'font-pixel text-xs text-amber-300 mb-3' : 'font-pixel text-xs text-cyan-300 mb-3';
 
+  const promoTypes = APP.mv.variant === 'fairy' ? ['Q', 'R', 'U', 'D', 'B', 'N'] : ['Q', 'R', 'B', 'N'];
   const choices = document.getElementById('promotionChoices');
+  choices.className = promoTypes.length > 4 ? 'grid grid-cols-3 gap-2' : 'grid grid-cols-4 gap-2';
   choices.innerHTML = '';
-  ['Q', 'R', 'B', 'N'].forEach((type) => {
+
+  promoTypes.forEach((type) => {
     const btn = document.createElement('button');
     btn.className = 'retro-btn bg-slate-800 hover:bg-indigo-900 border-amber-400 p-2 flex flex-col items-center gap-1';
     const c = document.createElement('canvas');
-    c.width = 16;
-    c.height = 16;
+    c.width = 48;
+    c.height = 48;
     c.className = 'w-10 h-10 pixelated';
-    const cCtx = c.getContext('2d');
-    cCtx.imageSmoothingEnabled = false;
-    cCtx.drawImage(SPRITE_CACHE[move.color + type], 0, 0);
+    drawSpriteToCanvas(c, move.color, type, APP.theme);
     const lbl = document.createElement('span');
     lbl.className = 'font-pixel text-[8px] text-slate-200';
     lbl.textContent = PIECE_NAMES[type];
@@ -409,6 +624,7 @@ function handleMoveChoice(move) {
 
 function executeStagedMove(move) {
   APP.stagedHistory.push(APP.mv.clone());
+  APP.stagedNotations.push(formatMoveNotation(move));
   applyMoveToMultiverse(APP.mv, move, true);
   APP.selected = null;
   APP.hoveredMove = null;
@@ -441,6 +657,7 @@ function undoStagedMove() {
   if (APP.stagedHistory.length === 0) return;
   clearAllTimers();
   APP.mv = APP.stagedHistory.pop();
+  APP.stagedNotations.pop();
   APP.selected = null;
   APP.hoveredMove = null;
   updateSelectionOverlay();
@@ -453,6 +670,7 @@ function resetTurnStaging() {
   clearAllTimers();
   APP.mv = APP.turnStartMv.clone();
   APP.stagedHistory = [];
+  APP.stagedNotations = [];
   APP.selected = null;
   APP.hoveredMove = null;
   updateSelectionOverlay();
@@ -461,7 +679,7 @@ function resetTurnStaging() {
 }
 
 function undoPreviousCommittedTurn() {
-  if (APP.turnHistory.length === 0) return;
+  if (APP.turnHistory.length === 0 || APP.mode === 'mp') return;
   clearAllTimers();
   APP.gameOver = false;
   document.getElementById('gameOverModal').classList.add('hidden');
@@ -483,6 +701,7 @@ function undoPreviousCommittedTurn() {
   }
 
   APP.stagedHistory = [];
+  APP.stagedNotations = [];
   APP.selected = null;
   APP.hoveredMove = null;
   updateSelectionOverlay();
@@ -493,6 +712,7 @@ function undoPreviousCommittedTurn() {
 
 function showGameOver(badgeText, titleText, descText, hasNextScenario = false) {
   APP.gameOver = true;
+  stopClock();
   document.getElementById('gameOverBadge').textContent = badgeText;
   document.getElementById('gameOverTitle').textContent = titleText;
   document.getElementById('gameOverDesc').textContent = descText;
@@ -503,7 +723,22 @@ function showGameOver(badgeText, titleText, descText, hasNextScenario = false) {
   refreshThreatAndHUDState();
 }
 
-function commitSubmitTurn() {
+function recordOutcomeIfApplicable(winnerColor) {
+  if (APP.mode === 'puzzle' || APP.mode === 'lesson') return;
+  if (APP.mode === 'mp' && mp && (mp.localSide === 'w' || mp.localSide === 'b')) {
+    const outcome = winnerColor === null ? 'draw' : winnerColor === mp.localSide ? 'win' : 'loss';
+    social.recordMatchOutcome(APP.opponentFriendCode, outcome);
+  } else if (APP.mode === 'ai') {
+    const humanColor = APP.aiColor === 'w' ? 'b' : 'w';
+    const outcome = winnerColor === null ? 'draw' : winnerColor === humanColor ? 'win' : 'loss';
+    social.recordMatchOutcome(null, outcome);
+  } else if (APP.mode === '2p' && APP.opponentFriendCode) {
+    const outcome = winnerColor === null ? 'draw' : winnerColor === 'w' ? 'win' : 'loss';
+    social.recordMatchOutcome(APP.opponentFriendCode, outcome);
+  }
+}
+
+async function commitSubmitTurn() {
   if (!canSubmitCurrentTurn()) {
     SFX.play('error');
     refreshThreatAndHUDState();
@@ -511,8 +746,17 @@ function commitSubmitTurn() {
   }
 
   const preCommitSnapshot = APP.turnStartMv.clone();
+  const committedColor = APP.mv.activePlayer;
+  const committedNotations = [...APP.stagedNotations];
+
   APP.turnHistory.push(preCommitSnapshot);
   if (APP.turnHistory.length > 60) APP.turnHistory.shift();
+
+  APP.mv.moveLog.push({
+    turnNumber: APP.mv.moveLog.length + 1,
+    color: committedColor,
+    moves: committedNotations
+  });
 
   APP.mv.moveArrows.forEach((a) => {
     a.staged = false;
@@ -524,6 +768,7 @@ function commitSubmitTurn() {
   APP.mv.activePlayer = APP.mv.activePlayer === 'w' ? 'b' : 'w';
   APP.turnStartMv = APP.mv.clone();
   APP.stagedHistory = [];
+  APP.stagedNotations = [];
   APP.selected = null;
   APP.hoveredMove = null;
   updateSelectionOverlay();
@@ -539,7 +784,7 @@ function commitSubmitTurn() {
         hasNext ? 'GREAT 4D MOVE!' : 'TUTORIAL GRADUATED!',
         hasNext
           ? 'You nailed this multiverse mechanic! Ready for the next guided lesson?'
-          : 'You mastered spatial moves, timeline branching, and past-King chrono snipes! Ready for 2P Pass & Play or Puzzles!',
+          : 'You mastered spatial moves, branching, parallel jumps, past-King snipes, and 3-axis Unicorns!',
         hasNext
       );
       return;
@@ -554,20 +799,26 @@ function commitSubmitTurn() {
     return;
   }
 
+  // Push live turn update to multiplayer room if connected
+  if (APP.mode === 'mp' && mp && mp.transport !== 'none') {
+    try {
+      await mp.pushTurn(
+        serializeMultiverse(APP.mv),
+        committedNotations.join(', '),
+        social.getProfile().name
+      );
+    } catch (err) {
+      document.getElementById('statusMessage').textContent = `Multiplayer sync note: ${err.message}`;
+    }
+  }
+
   refreshThreatAndHUDState();
 
   const hasLegal = hasAnyLegalMoveset(APP.mv);
   if (!hasLegal) {
     const inCheck = APP.currentThreats.length > 0;
     const winnerColor = APP.mv.activePlayer === 'w' ? 'b' : 'w';
-    const winnerLabel =
-      APP.mode === '2p'
-        ? winnerColor === 'w'
-          ? 'P1 WHITE'
-          : 'P2 BLACK'
-        : winnerColor === 'w'
-          ? 'WHITE'
-          : 'BLACK';
+    const winnerLabel = APP.playerNames[winnerColor] || (winnerColor === 'w' ? 'WHITE' : 'BLACK');
     SFX.play('win');
 
     if (APP.mode === 'puzzle') {
@@ -578,12 +829,14 @@ function commitSubmitTurn() {
         APP.puzzleIndex < PUZZLES.length - 1
       );
     } else if (inCheck) {
+      recordOutcomeIfApplicable(winnerColor);
       showGameOver(
         '5D MULTIVERSE CHECKMATE',
-        `${winnerLabel} WINS!`,
+        `${winnerLabel.toUpperCase()} WINS!`,
         `${APP.mv.activePlayer === 'w' ? 'White' : 'Black'} has zero legal movesets that protect all past and present Kings.`
       );
     } else {
+      recordOutcomeIfApplicable(null);
       showGameOver(
         'MULTIVERSE STALEMATE',
         'DRAW BY STALEMATE',
@@ -613,7 +866,14 @@ function commitSubmitTurn() {
   }
 
   const present = APP.mv.getPresentInfo();
-  showTurnHandoffToast(APP.mv.activePlayer, present);
+  if (APP.mode === '2p' && APP.privacyCurtain) {
+    const nextName = APP.playerNames[APP.mv.activePlayer];
+    document.getElementById('privacyTurnTitle').textContent = `PASS DEVICE TO ${nextName.toUpperCase()}`;
+    document.getElementById('privacyTurnSub').textContent = `Present is now at T${present.t}-${present.color.toUpperCase()}. Click when ready!`;
+    document.getElementById('privacyOverlay').classList.remove('hidden');
+  } else {
+    showTurnHandoffToast(APP.mv.activePlayer, present);
+  }
   renderer.focusCameraOnPresent(false, false);
 
   if (APP.mode === 'ai' && APP.mv.activePlayer === APP.aiColor) {
@@ -638,10 +898,11 @@ function runAITurn() {
       overlay.classList.add('hidden');
       APP.aiBusy = false;
       SFX.play('win');
-      const humanWinner = APP.aiColor === 'w' ? 'BLACK' : 'WHITE';
+      const humanColor = APP.aiColor === 'w' ? 'b' : 'w';
+      recordOutcomeIfApplicable(humanColor);
       showGameOver(
         '5D MULTIVERSE CHECKMATE',
-        `${humanWinner} DEFEATS THE AI!`,
+        `${(APP.playerNames[humanColor] || 'PLAYER').toUpperCase()} DEFEATS THE AI!`,
         `Chrono-AI Lv.${APP.aiLevel} has zero legal movesets across the multiverse!`
       );
       return;
@@ -653,6 +914,7 @@ function runAITurn() {
       if (idx < aiMoves.length) {
         const m = aiMoves[idx++];
         APP.stagedHistory.push(APP.mv.clone());
+        APP.stagedNotations.push(formatMoveNotation(m));
         applyMoveToMultiverse(APP.mv, m, true);
         if (m.isBranch) SFX.play('branch');
         else if (m.isParallel) SFX.play('jump');
@@ -671,54 +933,86 @@ function runAITurn() {
 }
 
 /* ============================================================================
- * Game Initializers (2P Default, vs AI, Guided Lessons, Puzzles)
+ * Game Initializers (2P Pass & Play, vs AI, Live Multiplayer, Lessons, Puzzles)
  * ============================================================================ */
 
 function resetMatchState() {
   clearAllTimers();
+  stopClock();
   APP.gameOver = false;
   APP.selected = null;
   APP.hoveredMove = null;
   APP.pendingPromoMove = null;
   APP.turnHistory = [];
   APP.stagedHistory = [];
+  APP.stagedNotations = [];
+  document.getElementById('privacyOverlay').classList.add('hidden');
 }
 
-function hideModals() {
-  document.getElementById('menuModal').classList.add('hidden');
-  document.getElementById('tutorialModal').classList.add('hidden');
-  document.getElementById('promotionModal').classList.add('hidden');
-  document.getElementById('gameOverModal').classList.add('hidden');
+function hideAllModals() {
+  [
+    'menuModal',
+    'tutorialModal',
+    'friendsModal',
+    'multiplayerModal',
+    'incomingChallengeModal',
+    'promotionModal',
+    'gameOverModal'
+  ].forEach((id) => document.getElementById(id).classList.add('hidden'));
 }
 
-function start2PMatch(playSound = true) {
+function start2PMatch(playSound = true, options = {}) {
+  if (mp && mp.transport !== 'none') mp.disconnect();
   resetMatchState();
   APP.mode = '2p';
-  APP.mv = Multiverse.createStandard();
+  const variant = options.variant || APP.variant || 'standard';
+  setSelectedVariant(variant);
+  APP.opponentFriendCode = options.friendCode || null;
+  APP.playerNames = {
+    w: (options.whiteName || document.getElementById('inputP1Name').value || 'P1 White').trim(),
+    b: (options.blackName || document.getElementById('inputP2Name').value || 'P2 Black').trim()
+  };
+
+  APP.mv = options.multiverse || Multiverse.createVariant(variant);
   APP.turnStartMv = APP.mv.clone();
+  initClock(options.clockMinutes ?? Number(document.getElementById('selectClockMinutes').value || 0));
 
   document.getElementById('scenarioBanner').classList.add('hidden');
-  hideModals();
+  document.getElementById('mpRoomPanel').classList.add('hidden');
+  hideAllModals();
 
   updateSelectionOverlay();
   refreshThreatAndHUDState();
-  renderer.setCameraImmediate(BOARD_PX / 2, 0, 1.28);
+  if (variant === 'branched') renderer.fitEntireMultiverse(true);
+  else renderer.setCameraImmediate(BOARD_PX / 2, 0, 1.28);
   if (playSound) SFX.play('submit');
 }
 
 function startAIMatch(aiLevel = 2) {
+  if (mp && mp.transport !== 'none') mp.disconnect();
   resetMatchState();
   APP.mode = 'ai';
   APP.aiLevel = aiLevel;
-  APP.mv = Multiverse.createStandard();
+  APP.opponentFriendCode = null;
+  const profileName = social.getProfile().name || 'Player';
+  const aiLabel = `AI Lv.${aiLevel}`;
+  APP.playerNames =
+    APP.aiColor === 'b'
+      ? { w: profileName, b: aiLabel }
+      : { w: aiLabel, b: profileName };
+
+  APP.mv = Multiverse.createVariant(APP.variant);
   APP.turnStartMv = APP.mv.clone();
+  initClock(Number(document.getElementById('selectClockMinutes').value || 0));
 
   document.getElementById('scenarioBanner').classList.add('hidden');
-  hideModals();
+  document.getElementById('mpRoomPanel').classList.add('hidden');
+  hideAllModals();
 
   updateSelectionOverlay();
   refreshThreatAndHUDState();
-  renderer.setCameraImmediate(BOARD_PX / 2, 0, 1.28);
+  if (APP.variant === 'branched') renderer.fitEntireMultiverse(true);
+  else renderer.setCameraImmediate(BOARD_PX / 2, 0, 1.28);
   SFX.play('submit');
 
   if (APP.mv.activePlayer === APP.aiColor) {
@@ -726,10 +1020,42 @@ function startAIMatch(aiLevel = 2) {
   }
 }
 
+function enterMultiplayerMatch(initialMv, variant) {
+  resetMatchState();
+  APP.mode = 'mp';
+  setSelectedVariant(variant || initialMv.variant || 'standard');
+  APP.mv = initialMv;
+  APP.turnStartMv = APP.mv.clone();
+  syncMultiplayerNamesFromClient();
+
+  document.getElementById('scenarioBanner').classList.add('hidden');
+  document.getElementById('mpRoomPanel').classList.remove('hidden');
+  document.getElementById('moveLogDrawer').classList.remove('hidden');
+  hideAllModals();
+
+  updateSelectionOverlay();
+  refreshThreatAndHUDState();
+  renderer.fitEntireMultiverse(true);
+  SFX.play('submit');
+}
+
+function syncMultiplayerNamesFromClient() {
+  if (!mp) return;
+  const status = mp.getStatus();
+  APP.playerNames = {
+    w: status.players.w?.name || 'White (Waiting)',
+    b: status.players.b?.name || 'Black (Waiting)'
+  };
+  document.getElementById('mpRoomHeader').textContent = `ROOM: ${status.roomCode || '---'} (${(status.localSide || '?').toUpperCase()})`;
+  document.getElementById('mpRoomPlayers').textContent = `W: ${APP.playerNames.w}  |  B: ${APP.playerNames.b}`;
+}
+
 function startPuzzle(index) {
+  if (mp && mp.transport !== 'none') mp.disconnect();
   resetMatchState();
   APP.mode = 'puzzle';
   APP.puzzleIndex = index;
+  APP.playerNames = { w: 'White (You)', b: 'Black (Puzzle)' };
 
   const puz = PUZZLES[index];
   APP.mv = puz.build();
@@ -741,7 +1067,8 @@ function startPuzzle(index) {
   hintEl.textContent = `HINT: ${puz.hint}`;
   hintEl.classList.add('hidden');
   document.getElementById('scenarioBanner').classList.remove('hidden');
-  hideModals();
+  document.getElementById('mpRoomPanel').classList.add('hidden');
+  hideAllModals();
 
   updateSelectionOverlay();
   refreshThreatAndHUDState();
@@ -749,9 +1076,11 @@ function startPuzzle(index) {
 }
 
 function startGuidedLesson(index) {
+  if (mp && mp.transport !== 'none') mp.disconnect();
   resetMatchState();
   APP.mode = 'lesson';
   APP.lessonIndex = index;
+  APP.playerNames = { w: 'Student (White)', b: 'Guide (Black)' };
 
   const les = GUIDED_LESSONS[index];
   APP.mv = les.build();
@@ -763,15 +1092,254 @@ function startGuidedLesson(index) {
   hintEl.textContent = `HINT: ${les.hint}`;
   hintEl.classList.add('hidden');
   document.getElementById('scenarioBanner').classList.remove('hidden');
-  hideModals();
+  document.getElementById('mpRoomPanel').classList.add('hidden');
+  hideAllModals();
 
   updateSelectionOverlay();
   refreshThreatAndHUDState();
   renderer.fitEntireMultiverse(true);
 }
 
+/* ============================================================================
+ * Friends, Challenges & Multiplayer Lobby UI Rendering
+ * ============================================================================ */
+
+function renderFriendsAndChallengesUI() {
+  const profile = social.getProfile();
+  document.getElementById('inputProfileName').value = profile.name;
+  document.getElementById('selectProfileAvatar').value = profile.avatarPiece;
+  document.getElementById('profileFriendCode').textContent = profile.code;
+  document.getElementById('profileRecordText').textContent =
+    `RECORD: ${profile.wins}W - ${profile.losses}L - ${profile.draws}D`;
+  drawSpriteToCanvas(document.getElementById('profileAvatarCanvas'), 'w', profile.avatarPiece, APP.theme);
+
+  const query = document.getElementById('inputSearchFriends').value || '';
+  const friends = social.getFriends(query);
+  const fList = document.getElementById('friendsList');
+  fList.innerHTML = '';
+
+  if (friends.length === 0) {
+    fList.innerHTML = '<div class="text-xs text-slate-400 italic">No friends match your search yet.</div>';
+  } else {
+    friends.forEach((fr) => {
+      const card = document.createElement('div');
+      card.className = 'p-2 rounded bg-slate-900/80 border border-slate-700 flex items-center justify-between gap-2';
+      const left = document.createElement('div');
+      left.className = 'min-w-0';
+      left.innerHTML = `
+        <div class="font-bold text-slate-100 truncate">${fr.name}</div>
+        <div class="text-xs text-cyan-300">${fr.code} &bull; ${fr.wins}W-${fr.losses}L-${fr.draws}D</div>
+        ${fr.note ? `<div class="text-xs text-slate-400 truncate">${fr.note}</div>` : ''}
+      `;
+      const actions = document.createElement('div');
+      actions.className = 'flex items-center gap-1 shrink-0';
+
+      const chBtn = document.createElement('button');
+      chBtn.className = 'px-2 py-1 rounded bg-amber-700 hover:bg-amber-600 text-xs text-white border border-amber-400';
+      chBtn.textContent = 'CHALLENGE';
+      chBtn.onclick = () => {
+        document.getElementById('inputChallengeTargetName').value = fr.name;
+        document.getElementById('inputChallengeTargetCode').value = fr.code;
+        document.getElementById('inputChallengeNote').focus();
+        SFX.play('select');
+      };
+
+      const p2Btn = document.createElement('button');
+      p2Btn.className = 'px-2 py-1 rounded bg-emerald-800 hover:bg-emerald-700 text-xs text-emerald-100 border border-emerald-400';
+      p2Btn.textContent = '2P';
+      p2Btn.title = `Start 2P Pass & Play against ${fr.name}`;
+      p2Btn.onclick = () => {
+        start2PMatch(true, {
+          whiteName: profile.name,
+          blackName: fr.name,
+          friendCode: fr.code
+        });
+      };
+
+      const rmBtn = document.createElement('button');
+      rmBtn.className = 'px-1.5 py-1 rounded bg-slate-800 hover:bg-rose-900 text-xs text-slate-300 border border-slate-600';
+      rmBtn.textContent = '×';
+      rmBtn.title = 'Remove friend';
+      rmBtn.onclick = () => social.removeFriend(fr.code);
+
+      actions.append(chBtn, p2Btn, rmBtn);
+      card.append(left, actions);
+      fList.appendChild(card);
+    });
+  }
+
+  // Challenges Inbox & Sent
+  const challenges = social.getChallenges();
+  const pendingIncoming = challenges.filter((c) => c.incoming && c.status === 'pending').length;
+  document.getElementById('btnFriends').textContent = pendingIncoming > 0 ? `FRIENDS (${pendingIncoming})` : 'FRIENDS';
+
+  const cList = document.getElementById('challengesList');
+  cList.innerHTML = '';
+  if (challenges.length === 0) {
+    cList.innerHTML = '<div class="text-xs text-slate-400 italic">No active challenges. Send one to a friend!</div>';
+  } else {
+    challenges.forEach((ch) => {
+      const card = document.createElement('div');
+      card.className = 'p-2 rounded bg-slate-900/80 border border-slate-700 space-y-1.5';
+      const dirLabel = ch.incoming ? `FROM ${ch.fromName}` : `TO ${ch.toName}`;
+      const statusBadge =
+        ch.status === 'accepted'
+          ? 'text-emerald-300'
+          : ch.status === 'declined'
+            ? 'text-rose-300'
+            : 'text-amber-300';
+      const header = document.createElement('div');
+      header.className = 'flex items-center justify-between text-xs';
+      header.innerHTML = `<span class="font-bold text-slate-100">${dirLabel} • ${(ch.variant || 'standard').toUpperCase()}</span><span class="${statusBadge} font-bold uppercase">${ch.status}</span>`;
+      card.appendChild(header);
+
+      if (ch.note) {
+        const noteEl = document.createElement('div');
+        noteEl.className = 'text-xs italic text-slate-300';
+        noteEl.textContent = `"${ch.note}"`;
+        card.appendChild(noteEl);
+      }
+
+      const row = document.createElement('div');
+      row.className = 'flex flex-wrap gap-1.5';
+
+      const copyBtn = document.createElement('button');
+      copyBtn.className = 'px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs text-cyan-300';
+      copyBtn.textContent = 'COPY LINK';
+      copyBtn.onclick = async () => {
+        const url = buildChallengeShareUrl(ch);
+        await copyText(url);
+        document.getElementById('challengeShareFeedback').textContent = `Copied invite link for ${ch.toName}!`;
+        SFX.play('select');
+      };
+      row.appendChild(copyBtn);
+
+      if (ch.status === 'pending') {
+        const acceptBtn = document.createElement('button');
+        acceptBtn.className = 'px-2 py-0.5 rounded bg-emerald-700 hover:bg-emerald-600 border border-emerald-400 text-xs text-white';
+        acceptBtn.textContent = ch.roomCode ? `JOIN ${ch.roomCode}` : 'PLAY NOW';
+        acceptBtn.onclick = () => acceptChallenge(ch, false);
+        row.appendChild(acceptBtn);
+
+        if (ch.incoming) {
+          const decBtn = document.createElement('button');
+          decBtn.className = 'px-2 py-0.5 rounded bg-rose-900 hover:bg-rose-800 border border-rose-500 text-xs text-rose-100';
+          decBtn.textContent = 'DECLINE';
+          decBtn.onclick = () => social.respondChallenge(ch.id, 'declined');
+          row.appendChild(decBtn);
+        }
+      }
+      card.appendChild(row);
+      cList.appendChild(card);
+    });
+  }
+}
+
+async function acceptChallenge(challenge, force2P = false) {
+  social.respondChallenge(challenge.id, 'accepted');
+  const profile = social.getProfile();
+
+  if (!force2P && challenge.roomCode && mp && mp.lanAvailable) {
+    try {
+      const joined = await mp.joinLanRoom({ code: challenge.roomCode, profile });
+      const mv = joined.room.state
+        ? deserializeMultiverse(joined.room.state)
+        : Multiverse.createVariant(challenge.variant);
+      APP.opponentFriendCode = challenge.fromCode || null;
+      enterMultiplayerMatch(mv, challenge.variant);
+      return;
+    } catch {
+      // Fall through to local 2P hotseat if room closed
+    }
+  }
+
+  const whiteName = challenge.challengerSide === 'w' ? challenge.fromName : profile.name;
+  const blackName = challenge.challengerSide === 'w' ? profile.name : challenge.fromName;
+  start2PMatch(true, {
+    variant: challenge.variant || 'standard',
+    whiteName,
+    blackName,
+    clockMinutes: challenge.clockMinutes || 0,
+    friendCode: challenge.fromCode || null
+  });
+}
+
+function showIncomingChallengeModal(challenge) {
+  APP.pendingIncomingChallenge = challenge;
+  document.getElementById('incomingChTitle').textContent = `${challenge.fromName.toUpperCase()} CHALLENGES YOU!`;
+  const varName = (GAME_VARIANTS[challenge.variant] || GAME_VARIANTS.standard).name;
+  const roomTxt = challenge.roomCode ? ` • Live Room: ${challenge.roomCode}` : '';
+  document.getElementById('incomingChDetails').textContent =
+    `Variant: ${varName} • Challenger plays ${challenge.challengerSide === 'w' ? 'White' : 'Black'}${roomTxt}`;
+  document.getElementById('incomingChNote').textContent = challenge.note ? `"${challenge.note}"` : '';
+  document.getElementById('incomingChallengeModal').classList.remove('hidden');
+}
+
+async function refreshLanRoomsUI() {
+  const badge = document.getElementById('mpServerStatusBadge');
+  const listEl = document.getElementById('lanRoomsList');
+  if (!mp) return;
+
+  const available = await mp.detectLanServer();
+  if (available) {
+    badge.textContent = 'LAN SERVER READY (LOCALHOST:8000)';
+    badge.className = 'px-2 py-0.5 rounded text-xs bg-emerald-950 border border-emerald-400 text-emerald-300 font-bold';
+    const rooms = await mp.listLanRooms();
+    listEl.innerHTML = '';
+    if (rooms.length === 0) {
+      listEl.innerHTML = '<div class="text-slate-400 italic">No active LAN rooms yet — click HOST LIVE ROOM to start one!</div>';
+    } else {
+      rooms.forEach((r) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 p-2 rounded bg-slate-950/70 border border-slate-700';
+        const wName = r.players.w?.name || 'Open';
+        const bName = r.players.b?.name || 'Open';
+        row.innerHTML = `<span><strong class="text-cyan-300">${r.code}</strong> • ${r.variant.toUpperCase()} • W: ${wName} vs B: ${bName}</span>`;
+        const btn = document.createElement('button');
+        btn.className = 'px-2 py-0.5 rounded bg-violet-700 hover:bg-violet-600 text-white border border-violet-400';
+        btn.textContent = r.status === 'waiting' ? 'JOIN' : 'WATCH/REJOIN';
+        btn.onclick = () => joinLanRoomByCode(r.code);
+        row.appendChild(btn);
+        listEl.appendChild(row);
+      });
+    }
+  } else {
+    badge.textContent = 'STATIC MODE — P2P, TAB-SYNC & TURN LINKS READY';
+    badge.className = 'px-2 py-0.5 rounded text-xs bg-amber-950 border border-amber-400 text-amber-300';
+    listEl.innerHTML =
+      '<div class="text-slate-400">Running on static hosting (GitHub Pages). Use <strong>TAB-SYNC</strong>, <strong>DIRECT P2P WEBRTC</strong>, or <strong>SHAREABLE TURN LINKS</strong> below — or run <code>python scripts/serve.py</code> on localhost:8000 for LAN rooms!</div>';
+  }
+}
+
+async function joinLanRoomByCode(code) {
+  const feedback = document.getElementById('mpActionFeedback');
+  try {
+    const data = await mp.joinLanRoom({ code, profile: social.getProfile() });
+    const mv = data.room.state
+      ? deserializeMultiverse(data.room.state)
+      : Multiverse.createVariant(data.room.variant);
+    enterMultiplayerMatch(mv, data.room.variant);
+  } catch (err) {
+    feedback.textContent = err.message;
+    SFX.play('error');
+  }
+}
+
+function renderRoomChat(chatLog) {
+  const box = document.getElementById('mpChatList');
+  box.innerHTML = '';
+  chatLog.forEach((msg) => {
+    const line = document.createElement('div');
+    const isSys = msg.sender === 'SYSTEM';
+    line.className = isSys ? 'text-amber-300 italic' : 'text-slate-200';
+    line.textContent = isSys ? msg.text : `${msg.sender}: ${msg.text}`;
+    box.appendChild(line);
+  });
+  box.scrollTop = box.scrollHeight;
+}
+
 function setTutorialTab(idx) {
-  document.getElementById('tutorialContent').innerHTML = TUTORIAL_PAGES[idx];
+  document.getElementById('tutorialContent').innerHTML = TUTORIAL_PAGES[idx] || TUTORIAL_PAGES[0];
   document.querySelectorAll('.tut-tab-btn').forEach((b, i) => {
     b.className =
       i === idx
@@ -907,6 +1475,40 @@ function bindCanvasEvents(canvas) {
 }
 
 function bindUIControls() {
+  // Graphic Style Switcher
+  document.getElementById('btnThemeCycle').onclick = () => {
+    const idx = THEME_ORDER.indexOf(APP.theme);
+    const next = THEME_ORDER[(idx + 1) % THEME_ORDER.length];
+    applyTheme(next, true);
+    SFX.play('select');
+  };
+  document.querySelectorAll('.theme-pick-btn').forEach((btn) => {
+    btn.onclick = () => {
+      applyTheme(btn.dataset.themeId, true);
+      SFX.play('select');
+    };
+  });
+
+  // Variant Picker
+  document.querySelectorAll('.variant-pick-btn').forEach((btn) => {
+    btn.onclick = () => {
+      setSelectedVariant(btn.dataset.variant);
+      SFX.play('select');
+    };
+  });
+
+  // Pass & Play Privacy Curtain Toggle
+  document.getElementById('btnTogglePrivacyCurtain').onclick = function () {
+    APP.privacyCurtain = !APP.privacyCurtain;
+    this.textContent = APP.privacyCurtain ? 'PASS CURTAIN: ON' : 'PASS CURTAIN: OFF';
+    SFX.play('select');
+  };
+  document.getElementById('btnPrivacyReady').onclick = () => {
+    document.getElementById('privacyOverlay').classList.add('hidden');
+    SFX.play('select');
+  };
+
+  // HUD Ergonomics
   document.getElementById('btnAutoSubmit').onclick = function () {
     APP.autoSubmit = !APP.autoSubmit;
     this.textContent = APP.autoSubmit ? 'AUTO:ON' : 'AUTO:OFF';
@@ -931,6 +1533,27 @@ function bindUIControls() {
     if (SFX.enabled) SFX.play('select');
   };
 
+  document.getElementById('btnToggleLog').onclick = () => {
+    document.getElementById('moveLogDrawer').classList.toggle('hidden');
+    renderMoveLogAndThreats();
+    SFX.play('select');
+  };
+  document.getElementById('btnCloseLogDrawer').onclick = () => {
+    document.getElementById('moveLogDrawer').classList.add('hidden');
+  };
+  document.getElementById('btnQuickCopyTurnCode').onclick = async () => {
+    if (!APP.mv) return;
+    const url = buildTurnShareUrl(serializeMultiverse(APP.mv), {
+      whiteName: APP.playerNames.w,
+      blackName: APP.playerNames.b,
+      variant: APP.mv.variant
+    });
+    await copyText(url);
+    document.getElementById('statusMessage').textContent = 'Copied shareable 5D Turn Link to clipboard!';
+    SFX.play('select');
+  };
+
+  // Modals Open/Close
   document.getElementById('btnMenu').onclick = () => {
     document.getElementById('menuModal').classList.remove('hidden');
     SFX.play('select');
@@ -939,8 +1562,308 @@ function bindUIControls() {
     document.getElementById('menuModal').classList.add('hidden');
   };
 
+  const openFriends = () => {
+    hideAllModals();
+    renderFriendsAndChallengesUI();
+    social.syncChallengesWithLanServer();
+    document.getElementById('friendsModal').classList.remove('hidden');
+    SFX.play('select');
+  };
+  document.getElementById('btnFriends').onclick = openFriends;
+  document.getElementById('btnOpenFriendsFromMenu').onclick = openFriends;
+  document.getElementById('btnCloseFriends').onclick = () => {
+    document.getElementById('friendsModal').classList.add('hidden');
+  };
+
+  const openMultiplayer = () => {
+    hideAllModals();
+    document.getElementById('multiplayerModal').classList.remove('hidden');
+    refreshLanRoomsUI();
+    SFX.play('select');
+  };
+  document.getElementById('btnMultiplayer').onclick = openMultiplayer;
+  document.getElementById('btnOpenMpFromMenu').onclick = openMultiplayer;
+  document.getElementById('btnCloseMultiplayer').onclick = () => {
+    document.getElementById('multiplayerModal').classList.add('hidden');
+  };
+
+  // Profile, Friends & Challenge Handlers
+  document.getElementById('btnSaveProfile').onclick = () => {
+    social.updateProfile({
+      name: document.getElementById('inputProfileName').value,
+      avatarPiece: document.getElementById('selectProfileAvatar').value
+    });
+    document.getElementById('friendFeedback').textContent = 'Profile saved!';
+    SFX.play('select');
+  };
+  document.getElementById('btnCopyFriendCode').onclick = async () => {
+    await copyText(social.getProfile().code);
+    document.getElementById('friendFeedback').textContent = 'Friend Code copied!';
+    SFX.play('select');
+  };
+  document.getElementById('btnRegenFriendCode').onclick = () => {
+    social.regenerateFriendCode();
+    document.getElementById('friendFeedback').textContent = 'Generated new Friend Code!';
+    SFX.play('select');
+  };
+  document.getElementById('btnAddFriend').onclick = () => {
+    const fb = document.getElementById('friendFeedback');
+    try {
+      const added = social.addFriend({
+        name: document.getElementById('inputAddFriendName').value,
+        code: document.getElementById('inputAddFriendCode').value,
+        note: document.getElementById('inputAddFriendNote').value
+      });
+      document.getElementById('inputAddFriendName').value = '';
+      document.getElementById('inputAddFriendCode').value = '';
+      document.getElementById('inputAddFriendNote').value = '';
+      fb.textContent = `Added ${added.name} (${added.code})!`;
+      SFX.play('submit');
+    } catch (err) {
+      fb.textContent = err.message;
+      SFX.play('error');
+    }
+  };
+  document.getElementById('inputSearchFriends').oninput = () => renderFriendsAndChallengesUI();
+
+  document.getElementById('btnSendChallenge').onclick = async () => {
+    const toName = document.getElementById('inputChallengeTargetName').value.trim() || 'Friend';
+    const toCode = document.getElementById('inputChallengeTargetCode').value.trim().toUpperCase();
+    const variant = document.getElementById('selectChallengeVariant').value;
+    const challengerSide = document.getElementById('selectChallengeSide').value;
+    const note = document.getElementById('inputChallengeNote').value.trim();
+
+    let roomCode = '';
+    if (mp && mp.lanAvailable) {
+      try {
+        const freshMv = Multiverse.createVariant(variant);
+        const hosted = await mp.hostLanRoom({
+          variant,
+          hostSide: challengerSide,
+          initialState: serializeMultiverse(freshMv),
+          profile: social.getProfile()
+        });
+        roomCode = hosted.room.code;
+        enterMultiplayerMatch(freshMv, variant);
+      } catch {
+        roomCode = '';
+      }
+    }
+
+    const ch = social.createChallenge({
+      toName,
+      toCode,
+      variant,
+      challengerSide,
+      note,
+      roomCode
+    });
+    if (mp && mp.lanAvailable) {
+      await social.publishChallengeToLanServer(ch);
+    }
+    const shareUrl = buildChallengeShareUrl(ch);
+    await copyText(shareUrl);
+    document.getElementById('challengeShareFeedback').textContent =
+      roomCode
+        ? `Live Room ${roomCode} created & Challenge Link copied! Send link to ${toName}.`
+        : `Challenge Link copied! Send to ${toName} to launch the match.`;
+    document.getElementById('inputChallengeNote').value = '';
+    SFX.play('branch');
+  };
+
+  // Incoming Challenge Modal Buttons
+  document.getElementById('btnAcceptChallengeLive').onclick = () => {
+    if (APP.pendingIncomingChallenge) {
+      acceptChallenge(APP.pendingIncomingChallenge, false);
+      APP.pendingIncomingChallenge = null;
+    }
+  };
+  document.getElementById('btnAcceptChallenge2P').onclick = () => {
+    if (APP.pendingIncomingChallenge) {
+      acceptChallenge(APP.pendingIncomingChallenge, true);
+      APP.pendingIncomingChallenge = null;
+    }
+  };
+  document.getElementById('btnDeclineChallenge').onclick = () => {
+    if (APP.pendingIncomingChallenge) {
+      social.respondChallenge(APP.pendingIncomingChallenge.id, 'declined');
+      APP.pendingIncomingChallenge = null;
+    }
+    document.getElementById('incomingChallengeModal').classList.add('hidden');
+  };
+
+  // Multiplayer Lobby Buttons
+  document.getElementById('btnRefreshLanRooms').onclick = () => refreshLanRoomsUI();
+
+  document.getElementById('btnHostLanRoom').onclick = async () => {
+    const fb = document.getElementById('mpActionFeedback');
+    const variant = document.getElementById('selectMpVariant').value;
+    const hostSide = document.getElementById('selectMpHostSide').value;
+    const freshMv = Multiverse.createVariant(variant);
+    if (!mp.lanAvailable) {
+      fb.textContent = 'No localhost:8000 server detected. Click TAB-SYNC or use WebRTC P2P below!';
+      SFX.play('error');
+      return;
+    }
+    try {
+      const res = await mp.hostLanRoom({
+        variant,
+        hostSide,
+        initialState: serializeMultiverse(freshMv),
+        profile: social.getProfile()
+      });
+      const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${res.room.code}`;
+      await copyText(inviteUrl);
+      enterMultiplayerMatch(freshMv, variant);
+      document.getElementById('statusMessage').textContent =
+        `Hosted Room ${res.room.code}! Invite link copied (${inviteUrl}).`;
+    } catch (err) {
+      fb.textContent = err.message;
+      SFX.play('error');
+    }
+  };
+
+  document.getElementById('btnOpenTabRoom').onclick = () => {
+    const variant = document.getElementById('selectMpVariant').value;
+    const rawCode = document.getElementById('inputJoinRoomCode').value.trim().toUpperCase() || 'TAB5D';
+    const sideChoice = document.getElementById('selectMpHostSide').value;
+    const side = sideChoice === 'b' ? 'b' : 'w';
+    const freshMv = Multiverse.createVariant(variant);
+    mp.openLocalTabRoom({
+      code: rawCode,
+      side,
+      profile: social.getProfile(),
+      initialState: serializeMultiverse(freshMv)
+    });
+    enterMultiplayerMatch(freshMv, variant);
+    document.getElementById('statusMessage').textContent =
+      `Tab-Sync Room ${rawCode} active as ${side === 'w' ? 'White' : 'Black'}! Open a 2nd tab with the opposite side & same code.`;
+  };
+
+  document.getElementById('btnJoinLanRoom').onclick = () => {
+    const code = document.getElementById('inputJoinRoomCode').value;
+    joinLanRoomByCode(code);
+  };
+
+  // WebRTC P2P Buttons
+  document.getElementById('btnRtcCreateOffer').onclick = async () => {
+    const variant = document.getElementById('selectMpVariant').value;
+    const hostSide = document.getElementById('selectMpHostSide').value === 'b' ? 'b' : 'w';
+    const freshMv = Multiverse.createVariant(variant);
+    try {
+      const offer = await mp.createWebRTCOffer({
+        variant,
+        hostSide,
+        initialState: serializeMultiverse(freshMv),
+        profile: social.getProfile()
+      });
+      document.getElementById('txtRtcOffer').value = offer;
+      await copyText(offer);
+      APP.mv = freshMv;
+      APP.turnStartMv = freshMv.clone();
+      APP.mode = 'mp';
+      document.getElementById('mpActionFeedback').textContent = 'P2P Offer copied! Send it to your friend.';
+      SFX.play('jump');
+    } catch (err) {
+      document.getElementById('mpActionFeedback').textContent = err.message;
+      SFX.play('error');
+    }
+  };
+
+  document.getElementById('btnRtcAcceptOffer').onclick = async () => {
+    const offerCode = document.getElementById('txtRtcOffer').value;
+    try {
+      const res = await mp.acceptWebRTCOffer(offerCode, social.getProfile());
+      document.getElementById('txtRtcAnswer').value = res.answerCode;
+      await copyText(res.answerCode);
+      const mv = res.initialState ? deserializeMultiverse(res.initialState) : Multiverse.createVariant(res.variant);
+      enterMultiplayerMatch(mv, res.variant);
+      document.getElementById('statusMessage').textContent = 'P2P Answer copied! Send back to Host to finalize connection.';
+    } catch (err) {
+      document.getElementById('mpActionFeedback').textContent = err.message;
+      SFX.play('error');
+    }
+  };
+
+  document.getElementById('btnRtcApplyAnswer').onclick = async () => {
+    const answerCode = document.getElementById('txtRtcAnswer').value;
+    try {
+      await mp.applyWebRTCAnswer(answerCode);
+      enterMultiplayerMatch(APP.mv || Multiverse.createVariant(APP.variant), APP.variant);
+      document.getElementById('statusMessage').textContent = 'WebRTC P2P connected! Live 5D match active.';
+    } catch (err) {
+      document.getElementById('mpActionFeedback').textContent = err.message;
+      SFX.play('error');
+    }
+  };
+
+  // Async Turn-Share Export/Import
+  document.getElementById('btnExportTurnUrl').onclick = async () => {
+    if (!APP.mv) return;
+    const url = buildTurnShareUrl(serializeMultiverse(APP.mv), {
+      whiteName: APP.playerNames.w,
+      blackName: APP.playerNames.b,
+      variant: APP.mv.variant
+    });
+    await copyText(url);
+    document.getElementById('turnShareFeedback').textContent = 'Copied Shareable Turn Link! Send it to your opponent.';
+    SFX.play('select');
+  };
+
+  document.getElementById('btnImportTurnCode').onclick = () => {
+    const fb = document.getElementById('turnShareFeedback');
+    try {
+      const decoded = decodeTurnToken(document.getElementById('inputImportTurnCode').value);
+      const restored = deserializeMultiverse(decoded.state);
+      start2PMatch(true, {
+        variant: decoded.meta.variant || restored.variant,
+        whiteName: decoded.meta.whiteName || 'White',
+        blackName: decoded.meta.blackName || 'Black',
+        multiverse: restored
+      });
+      fb.textContent = 'Loaded 5D Turn successfully!';
+    } catch (err) {
+      fb.textContent = err.message;
+      SFX.play('error');
+    }
+  };
+
+  // In-Drawer Multiplayer Room Chat & Invite
+  document.getElementById('btnMpCopyInvite').onclick = async () => {
+    if (!mp || !mp.roomCode) return;
+    const url = `${window.location.origin}${window.location.pathname}?room=${mp.roomCode}`;
+    await copyText(url);
+    document.getElementById('statusMessage').textContent = `Copied room invite link: ${url}`;
+    SFX.play('select');
+  };
+  document.getElementById('btnMpDisconnect').onclick = () => {
+    if (mp) mp.disconnect();
+    start2PMatch(true);
+  };
+  const sendChatNow = () => {
+    const input = document.getElementById('mpChatInput');
+    if (!mp || !input.value.trim()) return;
+    mp.sendChat(social.getProfile().name, input.value.trim());
+    input.value = '';
+  };
+  document.getElementById('btnMpSendChat').onclick = sendChatNow;
+  document.getElementById('mpChatInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') sendChatNow();
+  });
+
+  // Match Start Buttons
   document.getElementById('btnStart2P').onclick = () => start2PMatch(true);
-  document.getElementById('btnQuickRematch2P').onclick = () => start2PMatch(true);
+  document.getElementById('btnQuickRematch2P').onclick = async () => {
+    if (APP.mode === 'mp' && mp && mp.transport !== 'none') {
+      const freshMv = Multiverse.createVariant(APP.variant);
+      await mp.requestRematch(serializeMultiverse(freshMv));
+      enterMultiplayerMatch(freshMv, APP.variant);
+    } else if (APP.mode === 'ai') {
+      startAIMatch(APP.aiLevel);
+    } else {
+      start2PMatch(true);
+    }
+  };
 
   document.getElementById('btnToggleHumanSide').onclick = function () {
     APP.aiColor = APP.aiColor === 'b' ? 'w' : 'b';
@@ -1000,6 +1923,7 @@ function bindUIControls() {
     SFX.play('undo');
   };
 
+  // Camera & Piece Inspector Buttons
   document.getElementById('btnZoomIn').onclick = () => {
     APP.targetZoom = Math.min(2.4, APP.targetZoom * 1.22);
   };
@@ -1017,6 +1941,7 @@ function bindUIControls() {
     updateSelectionOverlay();
   };
 
+  // Bottom Bar Turn Controls
   document.getElementById('btnUndoTurn').onclick = undoPreviousCommittedTurn;
   document.getElementById('btnUndoStaged').onclick = undoStagedMove;
   document.getElementById('btnResetStaged').onclick = resetTurnStaging;
@@ -1026,6 +1951,7 @@ function bindUIControls() {
     }
   };
 
+  // Game Over Modal Controls
   document.getElementById('btnGameOverInspect').onclick = () => {
     document.getElementById('gameOverModal').classList.add('hidden');
   };
@@ -1043,11 +1969,18 @@ function bindUIControls() {
   };
 
   window.addEventListener('keydown', (e) => {
-    const anyModalOpen =
-      !document.getElementById('menuModal').classList.contains('hidden') ||
-      !document.getElementById('tutorialModal').classList.contains('hidden') ||
-      !document.getElementById('promotionModal').classList.contains('hidden') ||
-      !document.getElementById('gameOverModal').classList.contains('hidden');
+    const tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+    const anyModalOpen = [
+      'menuModal',
+      'tutorialModal',
+      'friendsModal',
+      'multiplayerModal',
+      'incomingChallengeModal',
+      'promotionModal',
+      'gameOverModal'
+    ].some((id) => !document.getElementById(id).classList.contains('hidden'));
 
     if (e.key === 'Escape') {
       if (APP.pendingPromoMove) {
@@ -1055,8 +1988,7 @@ function bindUIControls() {
         document.getElementById('promotionModal').classList.add('hidden');
         return;
       }
-      document.getElementById('menuModal').classList.add('hidden');
-      document.getElementById('tutorialModal').classList.add('hidden');
+      hideAllModals();
       APP.selected = null;
       updateSelectionOverlay();
       return;
@@ -1086,7 +2018,40 @@ function bindUIControls() {
   });
 }
 
-function boot() {
+async function handleIncomingUrlLinks() {
+  const params = new URLSearchParams(window.location.search);
+  const roomParam = params.get('room');
+  const hash = window.location.hash || '';
+
+  const incomingChallenge = parseChallengeFromHash(hash);
+  if (incomingChallenge) {
+    social.receiveChallenge(incomingChallenge, true);
+    showIncomingChallengeModal(incomingChallenge);
+    return;
+  }
+
+  const incomingTurn = parseTurnFromHash(hash);
+  if (incomingTurn) {
+    try {
+      const restored = deserializeMultiverse(incomingTurn.state);
+      start2PMatch(false, {
+        variant: incomingTurn.meta.variant || restored.variant,
+        whiteName: incomingTurn.meta.whiteName || 'White',
+        blackName: incomingTurn.meta.blackName || 'Black',
+        multiverse: restored
+      });
+      return;
+    } catch {
+      // Ignore malformed hash
+    }
+  }
+
+  if (roomParam && mp.lanAvailable) {
+    await joinLanRoomByCode(roomParam);
+  }
+}
+
+async function boot() {
   const canvas = document.getElementById('multiverseCanvas');
   renderer = new MultiverseRenderer(canvas, APP, {
     isHumanTurn,
@@ -1094,7 +2059,44 @@ function boot() {
     isBoardFlipped
   });
 
-  buildSprites();
+  mp = new MultiplayerClient({
+    onRemoteState: (serialized) => {
+      try {
+        APP.mv = deserializeMultiverse(serialized);
+        APP.turnStartMv = APP.mv.clone();
+        APP.stagedHistory = [];
+        APP.stagedNotations = [];
+        APP.selected = null;
+        syncMultiplayerNamesFromClient();
+        updateSelectionOverlay();
+        refreshThreatAndHUDState();
+        renderer.focusCameraOnPresent(false, false);
+        SFX.play('move');
+      } catch {
+        // Ignore invalid remote payload
+      }
+    },
+    onStatusChange: () => {
+      if (APP.mode === 'mp') {
+        syncMultiplayerNamesFromClient();
+        refreshThreatAndHUDState();
+      }
+    },
+    onChat: (chatLog) => renderRoomChat(chatLog)
+  });
+
+  social.subscribe(() => renderFriendsAndChallengesUI());
+
+  let savedTheme = DEFAULT_THEME;
+  try {
+    const stored = localStorage.getItem(THEME_STORAGE_KEY);
+    if (stored && THEME_ORDER.includes(stored)) savedTheme = stored;
+  } catch {
+    // ignore
+  }
+
+  buildSprites('logoSprite', savedTheme);
+  applyTheme(savedTheme, false);
   renderer.resize();
   window.addEventListener('resize', () => renderer.resize());
 
@@ -1102,8 +2104,15 @@ function boot() {
   bindUIControls();
 
   setTutorialTab(0);
+  renderFriendsAndChallengesUI();
   start2PMatch(false);
   renderer.startLoop();
+
+  await mp.detectLanServer();
+  if (mp.lanAvailable) {
+    social.syncChallengesWithLanServer();
+  }
+  await handleIncomingUrlLinks();
 }
 
 if (document.readyState === 'loading') {

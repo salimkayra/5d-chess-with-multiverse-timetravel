@@ -3,41 +3,46 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="description" content="8-Bit 5D Chess With Multiverse Time Travel — playable local 2P hotseat, 5-tier Chrono-AI, interactive lessons, and 4D tactical puzzles." />
-  <title>8-Bit 5D Chess With Multiverse Time Travel</title>
+  <meta name="description" content="5D Chess With Multiverse Time Travel — 8-Bit, Realistic, and Sketch graphic styles, Pass & Play, Friends & Challenges, LAN/P2P Multiplayer, 5-tier Chrono-AI, and interactive tutorial." />
+  <title>5D Chess With Multiverse Time Travel — 8-Bit, Realistic &amp; Sketch</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='2' fill='%230c1224'/%3E%3Cpath fill='%23facc15' d='M6 2h4v1h2v3h1v6h-1v1H3v-2h1v-1h3V8H5V7H3V5h1V3h2z'/%3E%3Crect x='6' y='4' width='1' height='1' fill='%23090d16'/%3E%3C/svg%3E" />
   <!-- Tailwind CSS v3 Play CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Retro 8-Bit Pixel Fonts -->
+  <!-- Fonts for 8-Bit, Realistic, and Sketch Graphic Styles -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Cinzel:wght@600;700&family=Inter:wght@400;600;700&family=Patrick+Hand&family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
-<body class="flex flex-col h-full w-full scanlines">
+<body data-theme="8bit" class="flex flex-col h-full w-full scanlines">
 
   <!-- ================= TOP ARCADE HUD & PASS-AND-PLAY BANNER ================= -->
-  <header class="z-20 flex flex-wrap items-center justify-between gap-2 px-2.5 sm:px-3.5 py-2 bg-[#0c1224] border-b-4 border-[#273558] shrink-0">
+  <header class="hud-bar z-20 flex flex-wrap items-center justify-between gap-2 px-2.5 sm:px-3.5 py-2 border-b-4 shrink-0">
     <!-- Brand & Active Mode Info -->
     <div class="flex items-center gap-2 sm:gap-2.5">
       <div class="w-8 h-8 rounded bg-indigo-950 border-2 border-cyan-400 flex items-center justify-center shrink-0">
-        <canvas id="logoSprite" width="16" height="16" class="w-6 h-6 pixelated"></canvas>
+        <canvas id="logoSprite" width="32" height="32" class="w-6 h-6 pixelated"></canvas>
       </div>
       <div>
-        <h1 class="font-pixel text-[9px] sm:text-[11px] text-cyan-300 tracking-wider leading-tight">8-BIT 5D CHESS</h1>
+        <h1 class="font-pixel text-[9px] sm:text-[11px] text-cyan-300 tracking-wider leading-tight">5D CHESS MULTIVERSE</h1>
         <div class="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm leading-none mt-0.5">
           <span id="hudModeBadge" class="px-1.5 py-0.5 rounded bg-emerald-900/90 border border-emerald-400 text-emerald-200 font-bold">2P PASS &amp; PLAY</span>
-          <span id="hudBoundsText" class="text-slate-300 hidden md:inline">ACTIVE: [L0..L0]</span>
-          <span id="hudPlayableCount" class="text-cyan-300">BOARDS: 1</span>
+          <span id="hudVariantBadge" class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-500 text-amber-200 text-xs">STANDARD</span>
+          <span id="hudBoundsText" class="text-slate-300 hidden xl:inline">ACTIVE: [L0..L0]</span>
+          <span id="hudPlayableCount" class="text-cyan-300">PLAYABLE: 1</span>
         </div>
       </div>
     </div>
 
-    <!-- Prominent Center Turn Banner (Color-coded for P1 White vs P2 Black) -->
+    <!-- Prominent Center Turn Banner & Optional Match Clock -->
     <div id="turnBannerBox" class="flex items-center gap-2 sm:gap-3 px-3 py-1.5 rounded-lg border-2 bg-amber-950/70 border-amber-400 transition-colors duration-200">
       <div class="flex items-center gap-2">
         <span id="turnSwatch" class="w-3.5 h-3.5 rounded-sm bg-amber-100 border-2 border-amber-500 inline-block shrink-0"></span>
-        <span id="hudTurnBannerText" class="font-pixel text-[9px] sm:text-[11px] text-amber-200 tracking-wide">P1: WHITE TO MOVE</span>
+        <span id="hudTurnBannerText" class="font-pixel text-[9px] sm:text-[10px] text-amber-200 tracking-wide">P1: WHITE TO MOVE</span>
+      </div>
+      <div id="hudClockWrap" class="hidden items-center gap-1.5 text-xs sm:text-sm border-l border-slate-600/80 pl-2">
+        <span id="hudClockW" class="px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-400 text-amber-200 font-bold">10:00</span>
+        <span id="hudClockB" class="px-1.5 py-0.5 rounded bg-cyan-950/90 border border-cyan-400 text-cyan-200 font-bold">10:00</span>
       </div>
       <div class="h-4 w-[2px] bg-slate-600/80 hidden sm:block"></div>
       <div class="hidden sm:flex items-center gap-1.5 text-sm">
@@ -46,8 +51,20 @@
       </div>
     </div>
 
-    <!-- Ergonomic Toggles & Mode Buttons -->
+    <!-- Graphic Style, Social, Multiplayer, Ergonomics & Mode Controls -->
     <div class="flex flex-wrap items-center gap-1.5">
+      <button id="btnThemeCycle" class="retro-btn bg-fuchsia-900 text-fuchsia-100 border-fuchsia-400 px-2 py-1.5 text-[8px]" title="Switch graphic style: 8-Bit, Realistic, or Sketch">
+        STYLE:8-BIT
+      </button>
+      <button id="btnFriends" class="retro-btn bg-sky-900 text-sky-100 border-sky-400 px-2 py-1.5 text-[8px]" title="Friends List & Challenge Friends">
+        FRIENDS
+      </button>
+      <button id="btnMultiplayer" class="retro-btn bg-violet-900 text-violet-100 border-violet-400 px-2 py-1.5 text-[8px]" title="Host or Join Multiplayer Match">
+        MULTIPLAYER
+      </button>
+      <button id="btnToggleLog" class="retro-btn bg-slate-800 text-amber-200 border-slate-500 px-2 py-1.5 text-[8px]" title="Toggle 5D Move Notation Log & Threat Inspector">
+        LOG
+      </button>
       <button id="btnAutoSubmit" class="retro-btn bg-emerald-900 text-emerald-200 border-emerald-500 px-2 py-1.5 text-[8px]" title="Automatically submit turn when The Present shifts and no extra playable boards remain">
         AUTO:ON
       </button>
@@ -67,13 +84,25 @@
   </header>
 
   <!-- ================= MAIN MULTIVERSE VIEWPORT ================= -->
-  <main class="relative flex-1 w-full overflow-hidden bg-[#060812]">
+  <main class="relative flex-1 w-full overflow-hidden">
     <canvas id="multiverseCanvas" class="block w-full h-full cursor-grab active:cursor-grabbing touch-none"></canvas>
 
-    <!-- Turn Handoff Retro Toast (P1 White <-> P2 Black) -->
+    <!-- Optional Pass-and-Play Privacy Handoff Curtain -->
+    <div id="privacyOverlay" class="hidden absolute inset-0 z-30 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">
+      <div class="retro-panel p-6 border-cyan-400 max-w-md w-full text-center space-y-4">
+        <div class="font-pixel text-[10px] text-cyan-300">PASS &amp; PLAY HANDOFF</div>
+        <h3 id="privacyTurnTitle" class="font-pixel text-sm sm:text-base text-amber-300">PASS DEVICE TO P2 (BLACK)</h3>
+        <p id="privacyTurnSub" class="text-base text-slate-300">Hand the screen to the next player, then click below to reveal the multiverse.</p>
+        <button id="btnPrivacyReady" class="retro-btn bg-emerald-600 text-slate-950 border-emerald-300 px-5 py-2.5 text-[10px] font-bold">
+          I'M READY — REVEAL BOARD
+        </button>
+      </div>
+    </div>
+
+    <!-- Turn Handoff Toast -->
     <div id="turnHandoffToast" class="hidden pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-30 retro-panel px-4 py-2 border-2">
       <div class="flex items-center gap-2.5">
-        <canvas id="toastKingSprite" width="16" height="16" class="w-6 h-6 pixelated"></canvas>
+        <canvas id="toastKingSprite" width="32" height="32" class="w-6 h-6 pixelated"></canvas>
         <div>
           <div id="toastTitle" class="font-pixel text-[10px] sm:text-xs">P2: BLACK'S TURN</div>
           <div id="toastSubtitle" class="text-xs sm:text-sm text-slate-300 leading-none mt-0.5">Playable at T1-B</div>
@@ -94,11 +123,51 @@
       <p id="scenarioHintText" class="hidden text-sm text-amber-300 leading-snug mt-1.5 border-t border-slate-700 pt-1.5"></p>
     </div>
 
+    <!-- Collapsible 5D Move Notation Log, Threat Inspector & Live Room Chat -->
+    <aside id="moveLogDrawer" class="hidden absolute top-3 right-3 bottom-16 z-20 w-72 sm:w-80 retro-panel flex flex-col overflow-hidden border-amber-400 pointer-events-auto">
+      <div class="flex items-center justify-between px-3 py-2 bg-[#162040] border-b border-slate-700">
+        <span class="font-pixel text-[9px] text-amber-300">5D LOG &amp; INSPECTOR</span>
+        <button id="btnCloseLogDrawer" class="text-slate-300 hover:text-white text-lg leading-none px-1">&times;</button>
+      </div>
+
+      <!-- Active Threat Inspector (click to pan directly to threatened King) -->
+      <div id="threatInspectorBox" class="hidden px-3 py-2 bg-rose-950/60 border-b border-rose-500/70">
+        <div class="font-pixel text-[8px] text-rose-300 mb-1">ACTIVE KING CHECKS (CLICK TO FOCUS)</div>
+        <div id="threatInspectorList" class="flex flex-col gap-1"></div>
+      </div>
+
+      <!-- Live Multiplayer Room Mini-Panel (visible when connected to a room) -->
+      <div id="mpRoomPanel" class="hidden px-3 py-2 bg-violet-950/40 border-b border-violet-500/60 space-y-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <span id="mpRoomHeader" class="font-pixel text-[8px] text-violet-200">ROOM: ---</span>
+          <div class="flex gap-1">
+            <button id="btnMpCopyInvite" class="px-1.5 py-0.5 rounded bg-violet-800 hover:bg-violet-700 border border-violet-400 text-[11px] text-white">INVITE</button>
+            <button id="btnMpDisconnect" class="px-1.5 py-0.5 rounded bg-rose-900 hover:bg-rose-800 border border-rose-400 text-[11px] text-rose-100">LEAVE</button>
+          </div>
+        </div>
+        <div id="mpRoomPlayers" class="text-xs text-slate-300">Waiting for opponent...</div>
+        <div id="mpChatList" class="max-h-24 overflow-y-auto bg-slate-900/80 rounded p-1.5 text-xs space-y-0.5 border border-slate-700"></div>
+        <div class="flex gap-1">
+          <input id="mpChatInput" type="text" placeholder="Send taunt or chat..." class="flex-1 min-w-0 px-2 py-1 rounded bg-slate-900 border border-slate-600 text-xs text-slate-100 focus:outline-none focus:border-cyan-400" />
+          <button id="btnMpSendChat" class="px-2 py-1 rounded bg-cyan-800 hover:bg-cyan-700 border border-cyan-400 text-xs text-white">SEND</button>
+        </div>
+      </div>
+
+      <!-- 5D Algebraic Move History -->
+      <div class="px-3 py-1.5 text-xs text-slate-400 border-b border-slate-700/80 flex items-center justify-between">
+        <span>5D NOTATION (&rarr; spatial, &gt; parallel, &gt;&gt; branch)</span>
+        <button id="btnQuickCopyTurnCode" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] text-cyan-300" title="Copy Shareable Turn Link">SHARE TURN</button>
+      </div>
+      <div id="moveLogList" class="flex-1 overflow-y-auto p-2.5 space-y-1.5 text-xs sm:text-sm font-mono">
+        <div class="text-slate-400 italic">No committed turns yet.</div>
+      </div>
+    </aside>
+
     <!-- Piece Inspector & Quick 4D Jump Target Chips -->
     <div id="selectionCard" class="hidden absolute bottom-3 left-3 z-20 retro-panel p-2.5 w-[290px] sm:w-80 pointer-events-auto border-cyan-400">
       <div class="flex items-center justify-between gap-2 border-b border-slate-700 pb-1.5">
         <div class="flex items-center gap-2">
-          <canvas id="selectedSpriteCanvas" width="16" height="16" class="w-7 h-7 pixelated bg-slate-900 rounded p-0.5 border border-slate-600"></canvas>
+          <canvas id="selectedSpriteCanvas" width="32" height="32" class="w-7 h-7 pixelated bg-slate-900 rounded p-0.5 border border-slate-600"></canvas>
           <div>
             <div id="selectedPieceTitle" class="font-pixel text-[9px] text-cyan-300">WHITE QUEEN</div>
             <div id="selectedPieceCoords" class="text-xs sm:text-sm text-slate-300">L0 • T1-W • d1</div>
@@ -110,7 +179,7 @@
         <span id="selectedMoveSummary">Spatial: 0 | Parallel: 0 | Time: 0</span>
       </div>
       <div id="jumpTargetsContainer" class="hidden mt-1.5 pt-1.5 border-t border-slate-700/80">
-        <div class="text-xs uppercase tracking-wider text-fuchsia-300 font-bold mb-1">4D Parallel &amp; Time Targets (Click to Play):</div>
+        <div class="text-xs uppercase tracking-wider text-fuchsia-300 font-bold mb-1">4D Parallel &amp; Time Targets (Hover to Preview):</div>
         <div id="jumpTargetsList" class="flex flex-wrap gap-1 max-h-32 overflow-y-auto pr-1"></div>
       </div>
     </div>
@@ -146,7 +215,7 @@
   </main>
 
   <!-- ================= BOTTOM STAGING, DUAL UNDO & SUBMIT BAR ================= -->
-  <footer class="z-20 flex flex-wrap items-center justify-between gap-2 px-2.5 sm:px-3.5 py-2 bg-[#0c1224] border-t-4 border-[#273558] shrink-0">
+  <footer class="hud-bar z-20 flex flex-wrap items-center justify-between gap-2 px-2.5 sm:px-3.5 py-2 border-t-4 shrink-0">
     <!-- Live Validation & Check Status -->
     <div class="flex items-center gap-2 min-w-0 flex-1">
       <div id="statusBadge" class="px-2 py-0.5 rounded font-pixel text-[8px] sm:text-[9px] bg-amber-950 text-amber-300 border border-amber-400 shrink-0">
@@ -175,33 +244,105 @@
     </div>
   </footer>
 
-  <!-- ================= MODAL 1: GAME MODES, AI TIERS & PUZZLES ================= -->
+  <!-- ================= MODAL 1: GAME MODES, GRAPHIC STYLES, VARIANTS, AI & PUZZLES ================= -->
   <div id="menuModal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm">
-    <div class="retro-panel w-full max-w-3xl max-h-[92dvh] flex flex-col overflow-hidden border-cyan-400">
+    <div class="retro-panel w-full max-w-4xl max-h-[92dvh] flex flex-col overflow-hidden border-cyan-400">
       <div class="flex items-center justify-between px-4 py-3 bg-[#162040] border-b-2 border-[#334168]">
-        <h2 class="font-pixel text-xs sm:text-sm text-cyan-300">SELECT MULTIVERSE GAME MODE</h2>
+        <h2 class="font-pixel text-xs sm:text-sm text-cyan-300">5D MULTIVERSE HUB &amp; MODES</h2>
         <button id="btnCloseMenu" class="retro-btn bg-rose-800 text-white border-rose-400 px-2.5 py-1 text-[9px]">RESUME</button>
       </div>
 
       <div class="p-4 overflow-y-auto space-y-5 text-base">
-        <!-- 1. Local 2-Player Pass & Play -->
-        <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3.5 rounded-lg bg-emerald-950/40 border-2 border-emerald-400">
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="font-pixel text-[10px] sm:text-xs text-emerald-300">1. 2-PLAYER PASS &amp; PLAY</span>
-              <span class="px-1.5 py-0.5 text-xs rounded bg-emerald-800 text-emerald-100 border border-emerald-400">HOTSEAT</span>
-            </div>
-            <p class="text-sm sm:text-base text-slate-200 mt-1">Full symmetric White (P1) &amp; Black (P2) local multiverse match with smart Auto-Submit, Flip-for-Black toggle, and Undo Turn.</p>
+        <!-- Graphic Style Picker (8-Bit, Realistic, Sketch) -->
+        <div>
+          <div class="font-pixel text-[10px] text-fuchsia-300 mb-2">GRAPHIC STYLE (SWITCH LIVE ANYTIME)</div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <button data-theme-id="8bit" class="theme-pick-btn retro-btn bg-slate-800 p-2.5 text-left border-cyan-400">
+              <div class="font-pixel text-[9px] text-cyan-300">8-BIT ARCADE</div>
+              <div class="text-sm text-slate-300 mt-1 leading-tight">16&times;16 pixel-art sprites, neon starfield &amp; CRT scanlines.</div>
+            </button>
+            <button data-theme-id="realistic" class="theme-pick-btn retro-btn bg-slate-800 p-2.5 text-left border-amber-400">
+              <div class="font-pixel text-[9px] text-amber-300">REALISTIC WOOD</div>
+              <div class="text-sm text-slate-300 mt-1 leading-tight">Shaded Staunton ivory &amp; ebony pieces on walnut &amp; marble.</div>
+            </button>
+            <button data-theme-id="sketch" class="theme-pick-btn retro-btn bg-slate-800 p-2.5 text-left border-emerald-400">
+              <div class="font-pixel text-[9px] text-emerald-300">HAND-DRAWN SKETCH</div>
+              <div class="text-sm text-slate-300 mt-1 leading-tight">Cross-hatched pen-and-ink drawings on parchment notebook.</div>
+            </button>
           </div>
-          <button id="btnStart2P" class="retro-btn bg-emerald-600 text-slate-950 border-emerald-300 px-4 py-2.5 text-[9px] shrink-0 font-bold">
-            NEW 2P MATCH
-          </button>
         </div>
 
-        <!-- 2. Singleplayer vs Chrono-AI -->
+        <!-- 5D Variant & Match Clock Settings -->
+        <div class="p-3 rounded-lg bg-slate-900/70 border border-slate-700 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <div class="font-pixel text-[9px] text-cyan-300 mb-1.5">5D CHESS VARIANT</div>
+            <div class="flex flex-wrap gap-1.5">
+              <button data-variant="standard" class="variant-pick-btn px-2.5 py-1 rounded bg-emerald-800 text-white border border-emerald-400 text-xs sm:text-sm font-bold">STANDARD 8&times;8</button>
+              <button data-variant="fairy" class="variant-pick-btn px-2.5 py-1 rounded bg-slate-800 text-slate-200 border border-slate-600 text-xs sm:text-sm">5D FAIRY (UNICORN + DRAGON)</button>
+              <button data-variant="branched" class="variant-pick-btn px-2.5 py-1 rounded bg-slate-800 text-slate-200 border border-slate-600 text-xs sm:text-sm">TIMELINE DUEL (PRE-BRANCHED)</button>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <label for="selectClockMinutes" class="font-pixel text-[8px] text-amber-300">CLOCK:</label>
+            <select id="selectClockMinutes" class="px-2 py-1 rounded bg-slate-900 border border-slate-600 text-sm text-slate-100">
+              <option value="0">Unlimited</option>
+              <option value="5">5 Min Blitz</option>
+              <option value="10">10 Min Rapid</option>
+              <option value="15">15 Min Classic</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 1. Local 2-Player Pass & Play -->
+        <div class="p-3.5 rounded-lg bg-emerald-950/35 border-2 border-emerald-400 space-y-2.5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="font-pixel text-[10px] sm:text-xs text-emerald-300">1. 2-PLAYER PASS &amp; PLAY</span>
+                <span class="px-1.5 py-0.5 text-xs rounded bg-emerald-800 text-emerald-100 border border-emerald-400">HOTSEAT</span>
+              </div>
+              <p class="text-sm text-slate-200 mt-0.5">Play locally with a friend on one device, with custom names, optional privacy handoff curtain, Flip-for-Black, and Dual Undo.</p>
+            </div>
+            <button id="btnStart2P" class="retro-btn bg-emerald-600 text-slate-950 border-emerald-300 px-4 py-2.5 text-[9px] shrink-0 font-bold">
+              NEW 2P MATCH
+            </button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-emerald-800/60">
+            <input id="inputP1Name" type="text" value="P1 White" maxlength="20" placeholder="White Player Name" class="px-2 py-1 rounded bg-slate-900 border border-slate-600 text-sm text-slate-100 w-36" />
+            <span class="text-xs text-slate-400">vs</span>
+            <input id="inputP2Name" type="text" value="P2 Black" maxlength="20" placeholder="Black Player Name" class="px-2 py-1 rounded bg-slate-900 border border-slate-600 text-sm text-slate-100 w-36" />
+            <button id="btnTogglePrivacyCurtain" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-500 text-xs text-slate-200">
+              PASS CURTAIN: OFF
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. Friends, Challenges & Live Multiplayer Quick Access -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="p-3 rounded-lg bg-sky-950/35 border-2 border-sky-400 flex flex-col justify-between gap-2">
+            <div>
+              <div class="font-pixel text-[10px] text-sky-300">2. FRIENDS &amp; CHALLENGE SYSTEM</div>
+              <p class="text-sm text-slate-300 mt-1">Manage your Friend Code, add friends, track W/L/D rivalries, and send shareable Challenge Invites!</p>
+            </div>
+            <button id="btnOpenFriendsFromMenu" class="retro-btn bg-sky-700 text-white border-sky-300 px-3 py-2 text-[8px] self-start">
+              OPEN FRIENDS &amp; CHALLENGES
+            </button>
+          </div>
+          <div class="p-3 rounded-lg bg-violet-950/35 border-2 border-violet-400 flex flex-col justify-between gap-2">
+            <div>
+              <div class="font-pixel text-[10px] text-violet-300">3. MULTIPLAYER LOBBY</div>
+              <p class="text-sm text-slate-300 mt-1">Host or join live LAN rooms on localhost:8000, sync across tabs, connect peer-to-peer (WebRTC), or share Turn Codes!</p>
+            </div>
+            <button id="btnOpenMpFromMenu" class="retro-btn bg-violet-700 text-white border-violet-300 px-3 py-2 text-[8px] self-start">
+              OPEN MULTIPLAYER LOBBY
+            </button>
+          </div>
+        </div>
+
+        <!-- 4. Singleplayer vs Chrono-AI (5 Difficulty Tiers) -->
         <div>
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <span class="font-pixel text-[10px] text-amber-300">2. VS CHRONO-AI (5 DIFFICULTY TIERS)</span>
+            <span class="font-pixel text-[10px] text-amber-300">4. VS CHRONO-AI (5 DIFFICULTY TIERS)</span>
             <button id="btnToggleHumanSide" class="px-2.5 py-0.5 rounded bg-indigo-950 hover:bg-indigo-900 border border-indigo-400 text-xs sm:text-sm text-indigo-200">
               PLAY AS: WHITE (P1)
             </button>
@@ -230,11 +371,11 @@
           </div>
         </div>
 
-        <!-- 3. Interactive Guided Tutorial -->
+        <!-- 5. Interactive Guided Tutorial -->
         <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3 rounded-lg bg-amber-950/35 border-2 border-amber-500/80">
           <div>
-            <div class="font-pixel text-[10px] text-amber-300">3. INTERACTIVE GUIDED TUTORIAL</div>
-            <p class="text-sm sm:text-base text-slate-300 mt-0.5">Hands-on step-by-step lessons on spatial moves, The Present, branching timelines, +1 rule, and past-King snipes.</p>
+            <div class="font-pixel text-[10px] text-amber-300">5. INTERACTIVE GUIDED TUTORIAL (5 LESSONS)</div>
+            <p class="text-sm sm:text-base text-slate-300 mt-0.5">Hands-on lessons covering spatial moves, branching timelines, parallel jumps, past-King snipes, and 3-axis Unicorns.</p>
           </div>
           <div class="flex gap-2 shrink-0">
             <button id="btnOpenGuideFromMenu" class="retro-btn bg-slate-800 text-amber-200 border-amber-400 px-3 py-2 text-[8px]">RULEBOOK</button>
@@ -242,9 +383,9 @@
           </div>
         </div>
 
-        <!-- 4. 5D Time-Travel Tactical Puzzles -->
+        <!-- 6. 5D Time-Travel Tactical Puzzles -->
         <div>
-          <div class="font-pixel text-[10px] text-fuchsia-300 mb-2">4. 5D TIME-TRAVEL TACTICAL PUZZLES</div>
+          <div class="font-pixel text-[10px] text-fuchsia-300 mb-2">6. 5D TIME-TRAVEL TACTICAL PUZZLES</div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <button data-puzzle-idx="0" class="puzzle-start-btn retro-btn bg-[#1a1333] hover:bg-[#261b47] border-fuchsia-500 p-3 text-left">
               <div class="flex justify-between items-center">
@@ -283,7 +424,7 @@
     </div>
   </div>
 
-  <!-- ================= MODAL 2: INTERACTIVE TUTORIAL & RULEBOOK ================= -->
+  <!-- ================= MODAL 2: INTERACTIVE TUTORIAL & 5-TAB RULEBOOK ================= -->
   <div id="tutorialModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-sm">
     <div class="retro-panel w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden border-amber-400">
       <div class="flex items-center justify-between px-4 py-3 bg-[#241b0c] border-b-2 border-amber-500/70">
@@ -296,12 +437,13 @@
         <button data-tut-tab="1" class="tut-tab-btn font-pixel text-[8px] px-2.5 py-2 rounded-t bg-slate-800 text-slate-300">2. 4D PIECES</button>
         <button data-tut-tab="2" class="tut-tab-btn font-pixel text-[8px] px-2.5 py-2 rounded-t bg-slate-800 text-slate-300">3. PRESENT &amp; +1</button>
         <button data-tut-tab="3" class="tut-tab-btn font-pixel text-[8px] px-2.5 py-2 rounded-t bg-slate-800 text-slate-300">4. PAST CHECKS</button>
+        <button data-tut-tab="4" class="tut-tab-btn font-pixel text-[8px] px-2.5 py-2 rounded-t bg-slate-800 text-slate-300">5. 5D FAIRY &amp; MODES</button>
       </div>
 
       <div id="tutorialContent" class="p-4 overflow-y-auto space-y-3 text-base sm:text-lg text-slate-200 leading-relaxed"></div>
 
       <div class="px-4 py-2.5 bg-[#0b1020] border-t border-slate-700 flex flex-wrap items-center justify-between gap-2">
-        <span class="text-sm text-slate-300">Want hands-on practice on the live multiverse board?</span>
+        <span class="text-sm text-slate-300">Practice all 5 mechanics live on the multiverse canvas:</span>
         <div class="flex gap-2">
           <button id="btnStartGuidedFromModal" class="retro-btn bg-amber-600 text-slate-950 border-amber-300 px-3 py-1.5 text-[8px] font-bold">START INTERACTIVE LESSON 1 &raquo;</button>
         </div>
@@ -309,16 +451,210 @@
     </div>
   </div>
 
-  <!-- ================= MODAL 3: PAWN PROMOTION PICKER ================= -->
+  <!-- ================= MODAL 3: FRIENDS & CHALLENGE-A-FRIEND HUB ================= -->
+  <div id="friendsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-sm">
+    <div class="retro-panel w-full max-w-3xl max-h-[92dvh] flex flex-col overflow-hidden border-sky-400">
+      <div class="flex items-center justify-between px-4 py-3 bg-[#162040] border-b-2 border-sky-500/70">
+        <h2 class="font-pixel text-xs sm:text-sm text-sky-300">FRIENDS &amp; CHALLENGE HUB</h2>
+        <button id="btnCloseFriends" class="retro-btn bg-slate-800 text-white border-slate-500 px-2.5 py-1 text-[9px]">CLOSE</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-4 text-sm sm:text-base">
+        <!-- Player Profile & Friend Code -->
+        <div class="p-3 rounded-lg bg-slate-900/80 border border-sky-500/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <canvas id="profileAvatarCanvas" width="32" height="32" class="w-10 h-10 rounded bg-slate-800 border border-sky-400 p-1"></canvas>
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <input id="inputProfileName" type="text" maxlength="24" class="px-2 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-100 font-bold w-40" />
+                <select id="selectProfileAvatar" class="px-2 py-0.5 rounded bg-slate-800 border border-slate-600 text-xs text-slate-100">
+                  <option value="N">Knight</option>
+                  <option value="Q">Queen</option>
+                  <option value="K">King</option>
+                  <option value="R">Rook</option>
+                  <option value="U">Unicorn</option>
+                  <option value="D">Dragon</option>
+                </select>
+                <button id="btnSaveProfile" class="px-2 py-0.5 rounded bg-sky-700 hover:bg-sky-600 text-xs text-white border border-sky-400">SAVE</button>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <span class="text-slate-400">FRIEND CODE:</span>
+                <code id="profileFriendCode" class="px-1.5 py-0.5 rounded bg-indigo-950 border border-cyan-400 text-cyan-300 font-bold">CHRONO-0000</code>
+                <button id="btnCopyFriendCode" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-cyan-200">COPY</button>
+                <button id="btnRegenFriendCode" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-300">NEW CODE</button>
+              </div>
+            </div>
+          </div>
+          <div id="profileRecordText" class="text-xs sm:text-sm text-amber-300 font-bold shrink-0">RECORD: 0W - 0L - 0D</div>
+        </div>
+
+        <!-- Add Friend + Friend List -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="space-y-2.5">
+            <div class="font-pixel text-[9px] text-cyan-300">ADD A FRIEND</div>
+            <div class="p-3 rounded-lg bg-slate-900/70 border border-slate-700 space-y-2">
+              <input id="inputAddFriendName" type="text" maxlength="24" placeholder="Friend's Name (e.g., Alex)" class="w-full px-2.5 py-1.5 rounded bg-slate-800 border border-slate-600 text-slate-100 text-sm" />
+              <input id="inputAddFriendCode" type="text" maxlength="24" placeholder="Friend Code (e.g., CHRONO-7K2P)" class="w-full px-2.5 py-1.5 rounded bg-slate-800 border border-slate-600 text-slate-100 text-sm uppercase" />
+              <div class="flex gap-2">
+                <input id="inputAddFriendNote" type="text" maxlength="60" placeholder="Optional note..." class="flex-1 px-2.5 py-1.5 rounded bg-slate-800 border border-slate-600 text-slate-100 text-sm" />
+                <button id="btnAddFriend" class="retro-btn bg-emerald-600 text-slate-950 border-emerald-300 px-3 py-1.5 text-[8px] font-bold">ADD</button>
+              </div>
+              <div id="friendFeedback" class="text-xs text-emerald-300 min-h-[1rem]"></div>
+            </div>
+
+            <div class="flex items-center justify-between">
+              <span class="font-pixel text-[9px] text-sky-300">YOUR FRIENDS</span>
+              <input id="inputSearchFriends" type="text" placeholder="Search..." class="px-2 py-0.5 rounded bg-slate-900 border border-slate-600 text-xs text-slate-100 w-32" />
+            </div>
+            <div id="friendsList" class="space-y-2 max-h-56 overflow-y-auto pr-1"></div>
+          </div>
+
+          <!-- Challenge Composer & Inbox -->
+          <div class="space-y-2.5">
+            <div class="font-pixel text-[9px] text-amber-300">CHALLENGE A FRIEND</div>
+            <div class="p-3 rounded-lg bg-slate-900/70 border border-amber-500/60 space-y-2">
+              <div class="grid grid-cols-2 gap-2">
+                <input id="inputChallengeTargetName" type="text" maxlength="24" placeholder="Opponent Name" class="px-2 py-1.5 rounded bg-slate-800 border border-slate-600 text-slate-100 text-sm" />
+                <input id="inputChallengeTargetCode" type="text" maxlength="24" placeholder="Friend Code (opt.)" class="px-2 py-1.5 rounded bg-slate-800 border border-slate-600 text-slate-100 text-sm uppercase" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <select id="selectChallengeVariant" class="px-2 py-1.5 rounded bg-slate-800 border border-slate-600 text-slate-100 text-xs sm:text-sm">
+                  <option value="standard">Standard 8x8</option>
+                  <option value="fairy">5D Fairy (Unicorns &amp; Dragons)</option>
+                  <option value="branched">Timeline Duel (Pre-Branched)</option>
+                </select>
+                <select id="selectChallengeSide" class="px-2 py-1.5 rounded bg-slate-800 border border-slate-600 text-slate-100 text-xs sm:text-sm">
+                  <option value="w">I Play White</option>
+                  <option value="b">I Play Black</option>
+                </select>
+              </div>
+              <input id="inputChallengeNote" type="text" maxlength="100" placeholder="Custom challenge message / taunt..." class="w-full px-2 py-1.5 rounded bg-slate-800 border border-slate-600 text-slate-100 text-sm" />
+              <button id="btnSendChallenge" class="w-full retro-btn bg-amber-600 text-slate-950 border-amber-300 px-3 py-2 text-[8px] font-bold">
+                SEND CHALLENGE &amp; COPY INVITE LINK
+              </button>
+              <div id="challengeShareFeedback" class="text-xs text-cyan-300 break-all min-h-[1rem]"></div>
+            </div>
+
+            <div class="font-pixel text-[9px] text-fuchsia-300">CHALLENGES INBOX &amp; SENT</div>
+            <div id="challengesList" class="space-y-2 max-h-48 overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 4: MULTIPLAYER LOBBY (LAN, TAB-SYNC, WEBRTC P2P, TURN CODES) ================= -->
+  <div id="multiplayerModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-sm">
+    <div class="retro-panel w-full max-w-3xl max-h-[92dvh] flex flex-col overflow-hidden border-violet-400">
+      <div class="flex items-center justify-between px-4 py-3 bg-[#162040] border-b-2 border-violet-500/70">
+        <div class="flex items-center gap-2.5">
+          <h2 class="font-pixel text-xs sm:text-sm text-violet-300">5D MULTIPLAYER LOBBY</h2>
+          <span id="mpServerStatusBadge" class="px-2 py-0.5 rounded text-xs bg-slate-800 border border-slate-500 text-slate-200">CHECKING SERVER...</span>
+        </div>
+        <button id="btnCloseMultiplayer" class="retro-btn bg-slate-800 text-white border-slate-500 px-2.5 py-1 text-[9px]">CLOSE</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-4 text-sm sm:text-base">
+        <!-- Section A: Live LAN / Localhost Rooms + Tab Sync -->
+        <div class="p-3.5 rounded-lg bg-slate-900/75 border border-violet-500/60 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-pixel text-[9px] text-violet-300">1. LIVE ROOMS (LOCALHOST:8000 / LAN / MULTI-TAB)</span>
+            <button id="btnRefreshLanRooms" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs text-cyan-300">REFRESH ROOMS</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="p-2.5 rounded bg-slate-950/60 border border-slate-700 space-y-2">
+              <div class="text-xs font-bold text-emerald-300">HOST A NEW ROOM</div>
+              <div class="grid grid-cols-2 gap-1.5">
+                <select id="selectMpVariant" class="px-2 py-1 rounded bg-slate-800 border border-slate-600 text-xs text-slate-100">
+                  <option value="standard">Standard 8x8</option>
+                  <option value="fairy">5D Fairy</option>
+                  <option value="branched">Timeline Duel</option>
+                </select>
+                <select id="selectMpHostSide" class="px-2 py-1 rounded bg-slate-800 border border-slate-600 text-xs text-slate-100">
+                  <option value="w">Host as White</option>
+                  <option value="b">Host as Black</option>
+                  <option value="random">Random Side</option>
+                </select>
+              </div>
+              <div class="flex gap-1.5">
+                <button id="btnHostLanRoom" class="flex-1 retro-btn bg-emerald-600 text-slate-950 border-emerald-300 px-2.5 py-1.5 text-[8px] font-bold">HOST LIVE ROOM</button>
+                <button id="btnOpenTabRoom" class="retro-btn bg-cyan-800 text-white border-cyan-400 px-2.5 py-1.5 text-[8px]" title="Sync two browser tabs with no server required">TAB-SYNC</button>
+              </div>
+            </div>
+
+            <div class="p-2.5 rounded bg-slate-950/60 border border-slate-700 space-y-2">
+              <div class="text-xs font-bold text-cyan-300">JOIN ROOM BY CODE</div>
+              <div class="flex gap-1.5">
+                <input id="inputJoinRoomCode" type="text" maxlength="10" placeholder="ROOM CODE (e.g. 5D8K2P)" class="flex-1 px-2 py-1 rounded bg-slate-800 border border-slate-600 text-sm text-slate-100 uppercase" />
+                <button id="btnJoinLanRoom" class="retro-btn bg-violet-600 text-white border-violet-300 px-3 py-1.5 text-[8px]">JOIN</button>
+              </div>
+              <div id="mpActionFeedback" class="text-xs text-amber-300 min-h-[1rem]"></div>
+            </div>
+          </div>
+
+          <!-- Open LAN Rooms List -->
+          <div id="lanRoomsList" class="space-y-1.5 text-xs text-slate-300"></div>
+        </div>
+
+        <!-- Section B: Serverless Direct WebRTC P2P (Works on GitHub Pages!) -->
+        <div class="p-3.5 rounded-lg bg-slate-900/75 border border-cyan-500/60 space-y-2.5">
+          <div class="font-pixel text-[9px] text-cyan-300">2. DIRECT P2P WEBRTC (SERVERLESS — WORKS ON GITHUB PAGES)</div>
+          <p class="text-xs sm:text-sm text-slate-300">Connect directly browser-to-browser with no backend server: Host generates an Offer Code → Guest pastes Offer &amp; sends back Answer Code → Host applies Answer.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div class="space-y-1.5">
+              <button id="btnRtcCreateOffer" class="retro-btn bg-cyan-700 text-white border-cyan-300 px-3 py-1.5 text-[8px]">1. CREATE P2P OFFER</button>
+              <textarea id="txtRtcOffer" rows="2" placeholder="Offer code appears here (or paste host's Offer code)..." class="w-full p-2 rounded bg-slate-950 border border-slate-700 text-xs text-cyan-200 font-mono"></textarea>
+              <button id="btnRtcAcceptOffer" class="retro-btn bg-emerald-700 text-white border-emerald-300 px-3 py-1.5 text-[8px]">2. GUEST: ACCEPT OFFER &amp; MAKE ANSWER</button>
+            </div>
+            <div class="space-y-1.5">
+              <div class="text-xs text-amber-300 font-bold">ANSWER HANDSHAKE</div>
+              <textarea id="txtRtcAnswer" rows="2" placeholder="Guest's Answer code appears here (host pastes it here)..." class="w-full p-2 rounded bg-slate-950 border border-slate-700 text-xs text-amber-200 font-mono"></textarea>
+              <button id="btnRtcApplyAnswer" class="retro-btn bg-amber-600 text-slate-950 border-amber-300 px-3 py-1.5 text-[8px] font-bold">3. HOST: APPLY ANSWER &amp; CONNECT</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section C: Async Turn-Share Link / Code -->
+        <div class="p-3.5 rounded-lg bg-slate-900/75 border border-amber-500/60 space-y-2">
+          <div class="font-pixel text-[9px] text-amber-300">3. ASYNC PLAY-BY-LINK / TURN CODE (ANYWHERE)</div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btnExportTurnUrl" class="retro-btn bg-amber-600 text-slate-950 border-amber-300 px-3 py-1.5 text-[8px] font-bold">COPY SHAREABLE TURN LINK</button>
+            <input id="inputImportTurnCode" type="text" placeholder="Paste friend's Turn Link or Turn Code here..." class="flex-1 min-w-[200px] px-2.5 py-1 rounded bg-slate-950 border border-slate-700 text-xs text-slate-100" />
+            <button id="btnImportTurnCode" class="retro-btn bg-indigo-700 text-white border-indigo-400 px-3 py-1.5 text-[8px]">LOAD TURN</button>
+          </div>
+          <div id="turnShareFeedback" class="text-xs text-emerald-300 min-h-[1rem]"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 5: INCOMING FRIEND CHALLENGE POPUP ================= -->
+  <div id="incomingChallengeModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-sm">
+    <div class="retro-panel p-5 border-amber-400 max-w-md w-full text-center space-y-3.5">
+      <div class="inline-block px-3 py-1 rounded bg-amber-900 border border-amber-400 font-pixel text-[9px] text-amber-200">
+        INCOMING 5D CHALLENGE!
+      </div>
+      <h3 id="incomingChTitle" class="font-pixel text-xs sm:text-sm text-cyan-300">CHALLENGER WANTS TO PLAY!</h3>
+      <p id="incomingChDetails" class="text-base text-slate-200"></p>
+      <p id="incomingChNote" class="text-sm italic text-amber-300"></p>
+      <div class="flex flex-wrap items-center justify-center gap-2 pt-2">
+        <button id="btnAcceptChallengeLive" class="retro-btn bg-emerald-600 text-slate-950 border-emerald-300 px-3.5 py-2 text-[8px] font-bold">ACCEPT &amp; PLAY</button>
+        <button id="btnAcceptChallenge2P" class="retro-btn bg-indigo-700 text-white border-indigo-400 px-3 py-2 text-[8px]">PLAY 2P HOTSEAT</button>
+        <button id="btnDeclineChallenge" class="retro-btn bg-rose-800 text-white border-rose-400 px-3 py-2 text-[8px]">DECLINE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 6: PAWN PROMOTION PICKER ================= -->
   <div id="promotionModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3">
-    <div class="retro-panel p-4 border-amber-400 max-w-sm w-full text-center">
+    <div class="retro-panel p-4 border-amber-400 max-w-md w-full text-center">
       <div id="promotionHeader" class="font-pixel text-xs text-amber-300 mb-3">PROMOTE PAWN</div>
       <div id="promotionChoices" class="grid grid-cols-4 gap-2"></div>
       <button id="btnCancelPromo" class="mt-3 text-sm text-slate-400 hover:text-white underline">Cancel Move</button>
     </div>
   </div>
 
-  <!-- ================= MODAL 4: VICTORY / GAME OVER / LESSON COMPLETE ================= -->
+  <!-- ================= MODAL 7: VICTORY / GAME OVER / LESSON COMPLETE ================= -->
   <div id="gameOverModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3">
     <div class="retro-panel p-5 border-emerald-400 max-w-md w-full text-center space-y-4">
       <div id="gameOverBadge" class="inline-block px-3 py-1 rounded bg-emerald-900 border border-emerald-400 font-pixel text-[10px] text-emerald-200">
@@ -329,7 +665,7 @@
       <div class="flex flex-wrap items-center justify-center gap-2 pt-2">
         <button id="btnGameOverInspect" class="retro-btn bg-slate-700 text-white border-slate-400 px-3 py-2 text-[8px]">INSPECT</button>
         <button id="btnNextScenario" class="hidden retro-btn bg-fuchsia-600 text-white border-fuchsia-300 px-3 py-2 text-[8px]">NEXT &raquo;</button>
-        <button id="btnQuickRematch2P" class="retro-btn bg-emerald-600 text-slate-950 border-emerald-300 px-3 py-2 text-[8px] font-bold">NEW 2P MATCH</button>
+        <button id="btnQuickRematch2P" class="retro-btn bg-emerald-600 text-slate-950 border-emerald-300 px-3 py-2 text-[8px] font-bold">REMATCH</button>
         <button id="btnGameOverMenu" class="retro-btn bg-indigo-700 text-white border-indigo-400 px-3 py-2 text-[8px]">MODES</button>
       </div>
     </div>
