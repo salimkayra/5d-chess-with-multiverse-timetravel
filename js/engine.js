@@ -111,7 +111,7 @@ export class Multiverse {
     const W = this.maxWhiteL;
     const B = Math.abs(this.minBlackL);
     return {
-      minActiveL: -Math.min(B, W + 1),
+      minActiveL: -Math.min(B, W + 1) || 0,
       maxActiveL: Math.min(W, B + 1)
     };
   }
