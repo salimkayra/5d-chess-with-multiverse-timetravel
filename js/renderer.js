@@ -1,10 +1,12 @@
 /* ============================================================================
- * 8-Bit 5D Chess — HTML5 Canvas Multiverse Renderer & Camera Controller
+ * 8-Bit 5D Chess — Theme-Aware HTML5 Canvas Multiverse Renderer & Camera
+ * Supports '8bit', 'realistic', and 'sketch' styles + Ghost Branch Preview
  * ============================================================================ */
 
 import { BOARD_PX, COL_STRIDE, ROW_STRIDE, SQ_PX } from './constants.js';
-import { formatTimeline } from './engine.js';
-import { SPRITE_CACHE } from './sprites.js';
+import { formatTimeline, halfTurnOf, nextSlot } from './engine.js';
+import { getSprite } from './sprites.js';
+import { getTheme } from './themes.js';
 
 // +L (White branches) rendered ABOVE L0 (-l * ROW_STRIDE); -L (Black branches) BELOW L0
 export function boardOriginWorld(l, col) {
@@ -84,6 +86,16 @@ export class MultiverseRenderer {
     this.app.zoom = this.app.targetZoom = z;
   }
 
+  focusBoard(boardKey) {
+    if (!this.app.mv) return;
+    const b = this.app.mv.boards.get(boardKey);
+    if (!b) return;
+    const { wx, wy } = boardOriginWorld(b.l, b.col);
+    this.app.targetCamX = wx + BOARD_PX / 2;
+    this.app.targetCamY = wy + BOARD_PX / 2;
+    this.app.targetZoom = Math.max(0.95, Math.min(1.4, this.app.targetZoom));
+  }
+
   focusCameraOnPresent(immediate = false, adjustZoom = false) {
     if (!this.app.mv) return;
     const present = this.app.mv.getPresentInfo();
@@ -150,12 +162,65 @@ export class MultiverseRenderer {
     }
   }
 
+  drawBackdrop(W, H, theme) {
+    const ctx = this.ctx;
+    ctx.fillStyle = theme.backdrop;
+    ctx.fillRect(0, 0, W, H);
+
+    if (theme.backdropMode === 'studio') {
+      const grad = ctx.createRadialGradient(W / 2, H / 2, 40, W / 2, H / 2, Math.max(W, H) * 0.72);
+      grad.addColorStop(0, 'rgba(92, 66, 44, 0.24)');
+      grad.addColorStop(0.55, 'rgba(34, 24, 18, 0.10)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0.58)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  drawWorldBackdrop(W, H, theme) {
+    const ctx = this.ctx;
+    if (theme.backdropMode === 'stars') {
+      for (const st of this.app.stars) {
+        ctx.fillStyle = st.color;
+        ctx.fillRect(st.x, st.y, st.size, st.size);
+      }
+      return;
+    }
+
+    if (theme.backdropMode === 'paper') {
+      // Architectural graph-paper drafting lines in world coordinates
+      const halfW = W / (2 * this.app.zoom) + 80;
+      const halfH = H / (2 * this.app.zoom) + 80;
+      const step = 28;
+      const startX = Math.floor((this.app.camX - halfW) / step) * step;
+      const endX = Math.ceil((this.app.camX + halfW) / step) * step;
+      const startY = Math.floor((this.app.camY - halfH) / step) * step;
+      const endY = Math.ceil((this.app.camY + halfH) / step) * step;
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(71, 101, 140, 0.13)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let gx = startX; gx <= endX; gx += step) {
+        ctx.moveTo(gx, startY);
+        ctx.lineTo(gx, endY);
+      }
+      for (let gy = startY; gy <= endY; gy += step) {
+        ctx.moveTo(startX, gy);
+        ctx.lineTo(endX, gy);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   drawPixelArrow(x1, y1, x2, y2, color, width = 3, dashed = false, curved = true) {
     const ctx = this.ctx;
     ctx.save();
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
     ctx.lineWidth = width;
+    ctx.lineCap = 'round';
     if (dashed) ctx.setLineDash([7, 5]);
 
     let endAngle;
@@ -189,6 +254,53 @@ export class MultiverseRenderer {
     ctx.restore();
   }
 
+  drawGhostBranchPreview(move, theme, pulse) {
+    const mv = this.app.mv;
+    const targetBoard = mv.boards.get(move.to.key);
+    if (!targetBoard) return;
+
+    const ctx = this.ctx;
+    const newL = move.color === 'w' ? mv.maxWhiteL + 1 : mv.minBlackL - 1;
+    const ns = nextSlot(targetBoard.t, move.color);
+    const ghostCol = halfTurnOf(ns.t, ns.color);
+    const ghostOrig = boardOriginWorld(newL, ghostCol);
+    const parentOrig = boardOriginWorld(targetBoard.l, targetBoard.col);
+
+    // Connector pipe from historical target board to future ghost branch
+    const startX = parentOrig.wx + BOARD_PX / 2;
+    const startY = newL > targetBoard.l ? parentOrig.wy : parentOrig.wy + BOARD_PX;
+    const endX = ghostOrig.wx;
+    const endY = ghostOrig.wy + BOARD_PX / 2;
+
+    ctx.save();
+    ctx.strokeStyle = theme.branchColor;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    ctx.lineTo(startX, endY);
+    ctx.lineTo(endX, endY);
+    ctx.stroke();
+
+    // Ghost board outline
+    ctx.fillStyle = theme.id === 'sketch' ? 'rgba(147, 51, 234, 0.12)' : 'rgba(232, 121, 249, 0.14)';
+    ctx.fillRect(ghostOrig.wx, ghostOrig.wy, BOARD_PX, BOARD_PX);
+    ctx.strokeStyle = theme.branchGlow;
+    ctx.lineWidth = 2.5 + pulse;
+    ctx.strokeRect(ghostOrig.wx - 2, ghostOrig.wy - 2, BOARD_PX + 4, BOARD_PX + 4);
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = theme.branchColor;
+    ctx.font = theme.fontPresent;
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      `NEW ${formatTimeline(newL)} • T${ns.t}-${ns.color.toUpperCase()}`,
+      ghostOrig.wx + BOARD_PX / 2,
+      ghostOrig.wy + BOARD_PX / 2 + 4
+    );
+    ctx.restore();
+  }
+
   startLoop() {
     requestAnimationFrame(this._boundRender);
   }
@@ -196,6 +308,8 @@ export class MultiverseRenderer {
   render(timestamp) {
     const ctx = this.ctx;
     const app = this.app;
+    const themeId = app.theme || '8bit';
+    const theme = getTheme(themeId);
     const rect = this.canvas.parentElement.getBoundingClientRect();
     const W = rect.width;
     const H = rect.height;
@@ -206,8 +320,7 @@ export class MultiverseRenderer {
       app.zoom += (app.targetZoom - app.zoom) * 0.22;
     }
 
-    ctx.fillStyle = '#060812';
-    ctx.fillRect(0, 0, W, H);
+    this.drawBackdrop(W, H, theme);
 
     if (!app.mv) {
       requestAnimationFrame(this._boundRender);
@@ -221,13 +334,10 @@ export class MultiverseRenderer {
     ctx.translate(W / 2, H / 2);
     ctx.scale(app.zoom, app.zoom);
     ctx.translate(-app.camX, -app.camY);
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = !theme.pixelated;
 
-    // 1. 8-Bit Starfield
-    for (const st of app.stars) {
-      ctx.fillStyle = st.color;
-      ctx.fillRect(st.x, st.y, st.size, st.size);
-    }
+    // 1. Theme Backdrop Pattern (Stars / Paper Drafting Grid)
+    this.drawWorldBackdrop(W, H, theme);
 
     // 2. Timeline Horizontal Tracks & Left Badges (+L above L0, -L below L0)
     const sortedL = Array.from(app.mv.timelines.keys()).sort((a, b) => b - a);
@@ -241,31 +351,31 @@ export class MultiverseRenderer {
       const endPos = boardOriginWorld(l, lastB.col);
       const rowCenterY = -l * ROW_STRIDE;
 
-      ctx.fillStyle = isActive ? 'rgba(30, 41, 78, 0.36)' : 'rgba(15, 23, 42, 0.20)';
+      ctx.fillStyle = isActive ? theme.trackActiveFill : theme.trackInactiveFill;
       ctx.fillRect(startPos.wx - 24, startPos.wy - 14, endPos.wx - startPos.wx + BOARD_PX + 48, BOARD_PX + 28);
 
-      ctx.strokeStyle = isActive ? '#334168' : '#1e293b';
-      ctx.lineWidth = 6;
+      ctx.strokeStyle = isActive ? theme.trackActiveStroke : theme.trackInactiveStroke;
+      ctx.lineWidth = theme.sketchWobble ? 3 : 6;
       ctx.beginPath();
       ctx.moveTo(startPos.wx, rowCenterY);
       ctx.lineTo(endPos.wx + BOARD_PX, rowCenterY);
       ctx.stroke();
 
       // Timeline Badge
-      ctx.fillStyle = isActive ? '#172554' : '#1e293b';
-      ctx.strokeStyle = l > 0 ? '#facc15' : l < 0 ? '#22d3ee' : '#60a5fa';
-      if (!isActive) ctx.strokeStyle = '#475569';
+      ctx.fillStyle = isActive ? theme.badgeActiveBg : theme.badgeInactiveBg;
+      ctx.strokeStyle = l > 0 ? theme.badgeWhiteBorder : l < 0 ? theme.badgeBlackBorder : theme.badgeOriginBorder;
+      if (!isActive) ctx.strokeStyle = theme.badgeInactiveBorder;
       ctx.lineWidth = 2.5;
       ctx.fillRect(startPos.wx - 84, rowCenterY - 22, 70, 44);
       ctx.strokeRect(startPos.wx - 84, rowCenterY - 22, 70, 44);
 
-      ctx.fillStyle = isActive ? '#f8fafc' : '#94a3b8';
-      ctx.font = 'bold 11px "Press Start 2P", monospace';
+      ctx.fillStyle = isActive ? theme.badgeActiveText : theme.badgeInactiveText;
+      ctx.font = theme.fontTitle;
       ctx.textAlign = 'center';
       ctx.fillText(formatTimeline(l), startPos.wx - 49, rowCenterY - 2);
 
-      ctx.font = '13px "VT323", monospace';
-      ctx.fillStyle = isActive ? '#4ade80' : '#f59e0b';
+      ctx.font = theme.fontSub;
+      ctx.fillStyle = isActive ? theme.badgeStatusActive : theme.badgeStatusOptional;
       ctx.fillText(isActive ? 'ACTIVE' : 'OPTIONAL', startPos.wx - 49, rowCenterY + 14);
     }
 
@@ -279,25 +389,33 @@ export class MultiverseRenderer {
     const readyToCommit = this.canSubmitCurrentTurn();
 
     ctx.fillStyle = readyToCommit
-      ? 'rgba(74, 222, 128, 0.11)'
+      ? theme.presentReadyFill
       : present.color === 'w'
-        ? 'rgba(250, 204, 21, 0.09)'
-        : 'rgba(34, 211, 238, 0.09)';
+        ? theme.presentWhiteFill
+        : theme.presentBlackFill;
     ctx.fillRect(presentX, beamTop, BOARD_PX + 24, beamHeight);
 
-    ctx.strokeStyle = readyToCommit ? '#4ade80' : present.color === 'w' ? '#facc15' : '#22d3ee';
+    ctx.strokeStyle = readyToCommit
+      ? theme.presentReadyStroke
+      : present.color === 'w'
+        ? theme.presentWhiteStroke
+        : theme.presentBlackStroke;
     ctx.lineWidth = 3;
     ctx.setLineDash([8, 6]);
     ctx.strokeRect(presentX, beamTop, BOARD_PX + 24, beamHeight);
     ctx.setLineDash([]);
 
-    ctx.fillStyle = readyToCommit ? '#064e3b' : '#172554';
-    ctx.strokeStyle = readyToCommit ? '#4ade80' : present.color === 'w' ? '#facc15' : '#22d3ee';
+    ctx.fillStyle = readyToCommit ? theme.presentHeaderReadyBg : theme.presentHeaderBg;
+    ctx.strokeStyle = readyToCommit
+      ? theme.presentReadyStroke
+      : present.color === 'w'
+        ? theme.presentWhiteStroke
+        : theme.presentBlackStroke;
     ctx.lineWidth = 2;
     ctx.fillRect(presentX + 12, beamTop - 26, BOARD_PX, 22);
     ctx.strokeRect(presentX + 12, beamTop - 26, BOARD_PX, 22);
-    ctx.fillStyle = readyToCommit ? '#86efac' : '#f8fafc';
-    ctx.font = '9px "Press Start 2P", monospace';
+    ctx.fillStyle = readyToCommit ? theme.presentHeaderReadyText : theme.presentHeaderText;
+    ctx.font = theme.fontPresent;
     ctx.textAlign = 'center';
     ctx.fillText(`PRESENT T${present.t}-${present.color.toUpperCase()}`, presentX + 12 + BOARD_PX / 2, beamTop - 11);
 
@@ -313,15 +431,15 @@ export class MultiverseRenderer {
       const endX = cOrig.wx;
       const endY = cOrig.wy + BOARD_PX / 2;
 
-      ctx.strokeStyle = link.createdBy === 'w' ? '#facc15' : '#e879f9';
-      ctx.lineWidth = 4;
+      ctx.strokeStyle = link.createdBy === 'w' ? theme.branchWhite : theme.branchBlack;
+      ctx.lineWidth = theme.sketchWobble ? 3 : 4;
       ctx.beginPath();
       ctx.moveTo(startX, startY);
       ctx.lineTo(startX, endY);
       ctx.lineTo(endX, endY);
       ctx.stroke();
 
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = theme.branchNode;
       ctx.fillRect(startX - 4, startY - 4, 8, 8);
     }
 
@@ -342,129 +460,185 @@ export class MultiverseRenderer {
       const isCurrentActorPlayable = board.isPlayable && board.color === app.mv.activePlayer && !app.gameOver;
       const boardMoves = destByBoard.get(board.key) || [];
 
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
+      ctx.fillStyle = theme.boardShadow;
       ctx.fillRect(wx - 4, wy - 4, BOARD_PX + 12, BOARD_PX + 12);
 
-      let borderColor = '#334155';
+      let borderColor = theme.boardHistoryBorder;
       let borderWidth = 3;
       if (board.isPlayable) {
         if (board.color === 'w') {
-          borderColor = isCurrentActorPlayable ? '#fde047' : '#94a3b8';
+          borderColor = isCurrentActorPlayable ? theme.boardWhitePlayableBorder : theme.boardWhiteWaitBorder;
         } else {
-          borderColor = isCurrentActorPlayable ? '#22d3ee' : '#6b21a8';
+          borderColor = isCurrentActorPlayable ? theme.boardBlackPlayableBorder : theme.boardBlackWaitBorder;
         }
         borderWidth = isCurrentActorPlayable ? 5 : 3;
       }
       if (boardMoves.length > 0 && (!app.selected || app.selected.key !== board.key)) {
         const hasBranch = boardMoves.some((m) => m.isBranch);
-        borderColor = hasBranch ? '#e879f9' : '#22d3ee';
+        borderColor = hasBranch ? theme.branchColor : theme.parallelColor;
         borderWidth = 5;
       }
 
-      ctx.fillStyle = '#0b1120';
+      ctx.fillStyle = theme.boardFrameBg;
       ctx.fillRect(wx - 5, wy - 5, BOARD_PX + 10, BOARD_PX + 10);
       ctx.strokeStyle = borderColor;
       ctx.lineWidth = borderWidth;
       if (board.isPlayable && !isActiveL) ctx.setLineDash([6, 4]);
       ctx.strokeRect(wx - 4, wy - 4, BOARD_PX + 8, BOARD_PX + 8);
+      if (theme.sketchWobble) {
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(wx - 6.5, wy - 2.5, BOARD_PX + 12, BOARD_PX + 6);
+      }
       ctx.setLineDash([]);
 
       // Board Top Header
-      ctx.font = '13px "VT323", monospace';
+      ctx.font = theme.fontSub;
       ctx.textAlign = 'left';
-      ctx.fillStyle = board.isPlayable ? (board.color === 'w' ? '#fde047' : '#67e8f9') : '#64748b';
+      ctx.fillStyle = board.isPlayable
+        ? board.color === 'w'
+          ? theme.boardHeaderWhite
+          : theme.boardHeaderBlack
+        : theme.boardHeaderHistory;
       const stateTag = board.isPlayable ? (isCurrentActorPlayable && humanActive ? '★ PLAY' : 'WAIT') : 'HISTORY';
       ctx.fillText(`T${board.t}-${board.color.toUpperCase()} [${stateTag}]`, wx, wy - 9);
 
       // Warp Portal / Parallel Beacon Badge on distant target boards
       if (boardMoves.length > 0 && (!app.selected || app.selected.key !== board.key)) {
         const hasBranch = boardMoves.some((m) => m.isBranch);
-        ctx.fillStyle = hasBranch ? '#701a75' : '#083344';
-        ctx.strokeStyle = hasBranch ? '#f0abfc' : '#67e8f9';
+        ctx.fillStyle = hasBranch
+          ? themeId === 'sketch'
+            ? '#f3e8ff'
+            : '#701a75'
+          : themeId === 'sketch'
+            ? '#e0f2fe'
+            : '#083344';
+        ctx.strokeStyle = hasBranch ? theme.branchColor : theme.parallelColor;
         ctx.lineWidth = 1.5;
         ctx.fillRect(wx + BOARD_PX - 70, wy - 21, 70, 15);
         ctx.strokeRect(wx + BOARD_PX - 70, wy - 21, 70, 15);
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = themeId === 'sketch' ? '#1c1917' : '#ffffff';
         ctx.font = '11px "VT323", monospace';
         ctx.textAlign = 'center';
         ctx.fillText(hasBranch ? `WARP (${boardMoves.length})` : `JUMP (${boardMoves.length})`, wx + BOARD_PX - 35, wy - 10);
       }
 
-      const lightSq = board.isPlayable ? '#94a3b8' : '#516076';
-      const darkSq = board.isPlayable ? '#3b4963' : '#263246';
+      const lightSq = board.isPlayable ? theme.lightPlayable : theme.lightHistory;
+      const darkSq = board.isPlayable ? theme.darkPlayable : theme.darkHistory;
 
       for (let y = 0; y < 8; y++) {
         for (let x = 0; x < 8; x++) {
           const { vx, vy } = logicalToVisualSquare(x, y, flipped);
           const sx = wx + vx * SQ_PX;
           const sy = wy + vy * SQ_PX;
-          ctx.fillStyle = (x + y) % 2 === 0 ? lightSq : darkSq;
+          const isDark = (x + y) % 2 === 1;
+          ctx.fillStyle = isDark ? darkSq : lightSq;
           ctx.fillRect(sx, sy, SQ_PX, SQ_PX);
 
+          // Sketch cross-hatching texture on dark squares
+          if (theme.crossHatchDark && isDark) {
+            ctx.strokeStyle = 'rgba(41, 37, 36, 0.16)';
+            ctx.lineWidth = 0.8;
+            ctx.beginPath();
+            ctx.moveTo(sx + 2, sy + SQ_PX - 2);
+            ctx.lineTo(sx + SQ_PX - 2, sy + 2);
+            ctx.moveTo(sx + 2, sy + 10);
+            ctx.lineTo(sx + 10, sy + 2);
+            ctx.moveTo(sx + 10, sy + SQ_PX - 2);
+            ctx.lineTo(sx + SQ_PX - 2, sy + 10);
+            ctx.stroke();
+          }
+
           if (app.selected && app.selected.key === board.key && app.selected.x === x && app.selected.y === y) {
-            ctx.fillStyle = 'rgba(250, 204, 21, 0.70)';
+            ctx.fillStyle = theme.selectedFill;
             ctx.fillRect(sx, sy, SQ_PX, SQ_PX);
           }
 
           const piece = board.grid[y][x];
           if (piece) {
-            const sp = SPRITE_CACHE[piece.color + piece.type];
+            const sp = getSprite(piece.color, piece.type, themeId);
             if (sp) {
-              ctx.fillStyle = 'rgba(2, 6, 23, 0.45)';
-              ctx.fillRect(sx + 3, sy + 16, SQ_PX - 6, 2);
-              ctx.drawImage(sp, sx + 2, sy + 2, SQ_PX - 4, SQ_PX - 4);
+              if (theme.pixelated) {
+                ctx.fillStyle = 'rgba(2, 6, 23, 0.45)';
+                ctx.fillRect(sx + 3, sy + 16, SQ_PX - 6, 2);
+              }
+              ctx.drawImage(sp, sx + 1.5, sy + 1.5, SQ_PX - 3, SQ_PX - 3);
             }
           }
         }
       }
 
-      // Color-Coded Legal Move Highlights
+      // Color-Coded Legal Move Highlights (Theme-styled)
       for (const m of boardMoves) {
         const { vx, vy } = logicalToVisualSquare(m.to.x, m.to.y, flipped);
         const sx = wx + vx * SQ_PX;
         const sy = wy + vy * SQ_PX;
-        const highlightColor = m.isSpatial ? '#4ade80' : m.isBranch ? '#e879f9' : '#22d3ee';
+        const highlightColor = m.isSpatial ? theme.spatialColor : m.isBranch ? theme.branchColor : theme.parallelColor;
 
         if (m.captured) {
           ctx.fillStyle = m.isSpatial
-            ? 'rgba(74, 222, 128, 0.30)'
+            ? 'rgba(74, 222, 128, 0.28)'
             : m.isBranch
-              ? 'rgba(232, 121, 249, 0.38)'
-              : 'rgba(34, 211, 238, 0.35)';
+              ? 'rgba(232, 121, 249, 0.32)'
+              : 'rgba(34, 211, 238, 0.30)';
           ctx.fillRect(sx, sy, SQ_PX, SQ_PX);
           ctx.strokeStyle = highlightColor;
-          ctx.lineWidth = 2.5;
-          ctx.strokeRect(sx + 1.5, sy + 1.5, SQ_PX - 3, SQ_PX - 3);
+          ctx.lineWidth = 2.4;
+          if (theme.pixelated) {
+            ctx.strokeRect(sx + 1.5, sy + 1.5, SQ_PX - 3, SQ_PX - 3);
+          } else {
+            ctx.beginPath();
+            ctx.arc(sx + SQ_PX / 2, sy + SQ_PX / 2, SQ_PX * 0.41, 0, Math.PI * 2);
+            ctx.stroke();
+          }
         } else if (m.isBranch) {
-          const pad = 4.5 - pulse * 1.2;
-          ctx.strokeStyle = '#f0abfc';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(sx + pad, sy + pad, SQ_PX - pad * 2, SQ_PX - pad * 2);
-          ctx.fillStyle = '#e879f9';
-          ctx.fillRect(sx + 8, sy + 8, 4, 4);
-        } else {
+          if (theme.pixelated) {
+            const pad = 4.5 - pulse * 1.2;
+            ctx.strokeStyle = theme.branchGlow;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(sx + pad, sy + pad, SQ_PX - pad * 2, SQ_PX - pad * 2);
+            ctx.fillStyle = theme.branchColor;
+            ctx.fillRect(sx + 8, sy + 8, 4, 4);
+          } else {
+            ctx.strokeStyle = theme.branchColor;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(sx + SQ_PX / 2, sy + SQ_PX / 2, 5.2 + pulse * 1.1, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = theme.branchColor;
+            ctx.beginPath();
+            ctx.arc(sx + SQ_PX / 2, sy + SQ_PX / 2, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (theme.pixelated) {
           const pip = 6 + pulse * 1.4;
           ctx.fillStyle = highlightColor;
           ctx.fillRect(sx + (SQ_PX - pip) / 2, sy + (SQ_PX - pip) / 2, pip, pip);
           ctx.strokeStyle = '#020617';
           ctx.lineWidth = 1;
           ctx.strokeRect(sx + (SQ_PX - pip) / 2, sy + (SQ_PX - pip) / 2, pip, pip);
+        } else {
+          ctx.fillStyle = highlightColor;
+          ctx.globalAlpha = 0.82;
+          ctx.beginPath();
+          ctx.arc(sx + SQ_PX / 2, sy + SQ_PX / 2, 3.6 + pulse * 0.7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
         }
       }
 
       // File & Rank Labels
       if (app.zoom >= 0.82) {
-        ctx.font = '9px "VT323", monospace';
-        ctx.fillStyle = '#090d16';
+        ctx.font = theme.fontCoord;
+        ctx.fillStyle = theme.coordColor;
         ctx.textAlign = 'left';
         for (let vy = 0; vy < 8; vy++) {
           const ly = flipped ? 7 - vy : vy;
-          ctx.fillText(String(8 - ly), wx + 1, wy + vy * SQ_PX + 7);
+          ctx.fillText(String(8 - ly), wx + 1.5, wy + vy * SQ_PX + 7);
         }
         ctx.textAlign = 'right';
         for (let vx = 0; vx < 8; vx++) {
           const lx = flipped ? 7 - vx : vx;
-          ctx.fillText('abcdefgh'[lx], wx + (vx + 1) * SQ_PX - 1, wy + BOARD_PX - 1);
+          ctx.fillText('abcdefgh'[lx], wx + (vx + 1) * SQ_PX - 1.5, wy + BOARD_PX - 1.5);
         }
       }
     }
@@ -480,22 +654,21 @@ export class MultiverseRenderer {
         const col =
           arr.kind === 'branch'
             ? arr.staged
-              ? '#f0abfc'
-              : 'rgba(232, 121, 249, 0.55)'
+              ? theme.branchGlow
+              : theme.branchColor
             : arr.kind === 'parallel'
-              ? arr.staged
-                ? '#67e8f9'
-                : 'rgba(34, 211, 238, 0.55)'
-              : arr.staged
-                ? '#4ade80'
-                : 'rgba(74, 222, 128, 0.36)';
+              ? theme.parallelColor
+              : theme.spatialColor;
         if (arr.kind !== 'spatial' || arr.staged) {
+          ctx.save();
+          ctx.globalAlpha = arr.staged ? 0.95 : 0.52;
           this.drawPixelArrow(p1.cx, p1.cy, p2.cx, p2.cy, col, arr.staged ? 3.2 : 2.2, false, arr.kind !== 'spatial');
+          ctx.restore();
         }
       }
     }
 
-    // 7. Live Hovered 4D Move Preview Bezier Arrow
+    // 7. Live Hovered 4D Move Preview Bezier Arrow + Ghost Branch Board
     if (app.hoveredMove && !app.hoveredMove.isSpatial) {
       const fb = app.mv.boards.get(app.hoveredMove.from.key);
       const tb = app.mv.boards.get(app.hoveredMove.to.key);
@@ -507,15 +680,18 @@ export class MultiverseRenderer {
           p1.cy,
           p2.cx,
           p2.cy,
-          app.hoveredMove.isBranch ? '#f0abfc' : '#67e8f9',
+          app.hoveredMove.isBranch ? theme.branchColor : theme.parallelColor,
           3.6,
           true,
           true
         );
       }
+      if (app.hoveredMove.isBranch) {
+        this.drawGhostBranchPreview(app.hoveredMove, theme, pulse);
+      }
     }
 
-    // 8. Pulsing Crimson 8-Bit Check & Past-King Threat Lasers
+    // 8. Pulsing Crimson Check & Past-King Threat Lasers
     const activeThreats = app.postViolations.length > 0 ? app.postViolations : app.currentThreats;
     for (const th of activeThreats) {
       const fb = app.mv.boards.get(th.fromKey);
@@ -526,11 +702,11 @@ export class MultiverseRenderer {
 
       const { wx, wy } = boardOriginWorld(tb.l, tb.col);
       const { vx, vy } = logicalToVisualSquare(th.toX, th.toY, flipped);
-      ctx.strokeStyle = '#ff1e56';
+      ctx.strokeStyle = theme.checkBoxColor;
       ctx.lineWidth = 3 + pulse * 2;
       ctx.strokeRect(wx + vx * SQ_PX, wy + vy * SQ_PX, SQ_PX, SQ_PX);
 
-      this.drawPixelArrow(p1.cx, p1.cy, p2.cx, p2.cy, '#fb7185', 3.5 + pulse, true, true);
+      this.drawPixelArrow(p1.cx, p1.cy, p2.cx, p2.cy, theme.checkArrowColor, 3.5 + pulse, true, true);
     }
 
     ctx.restore();
