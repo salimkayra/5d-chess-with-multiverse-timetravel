@@ -1,13 +1,15 @@
-"""Static site, DOM wiring, sprite integrity, and local dev server tests."""
+"""Static site, DOM wiring, LAN multiplayer API, and local dev server tests."""
 
 from __future__ import annotations
 
 import html.parser
+import json
 import pathlib
 import re
 import subprocess
 import sys
 import threading
+import urllib.error
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -41,22 +43,39 @@ def _parse_index_html() -> HtmlInspector:
     return inspector
 
 
+def _json_request(base_url: str, path: str, payload: dict | None = None) -> tuple[int, dict]:
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {"Content-Type": "application/json"} if payload is not None else {}
+    req = urllib.request.Request(f"{base_url}{path}", data=data, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as err:
+        return err.code, json.loads(err.read().decode("utf-8"))
+
+
 def test_required_project_files_exist() -> None:
     expected = [
         "index.html",
+        ".nojekyll",
+        ".github/workflows/pages.yml",
         "css/styles.css",
         "js/constants.js",
         "js/engine.js",
         "js/ai.js",
         "js/scenarios.js",
+        "js/themes.js",
         "js/sprites.js",
         "js/audio.js",
         "js/renderer.js",
+        "js/social.js",
+        "js/multiplayer.js",
         "js/app.js",
         "scripts/serve.py",
         "requirements.txt",
         "pyproject.toml",
         "package.json",
+        "README.md",
     ]
     for rel_path in expected:
         assert (ROOT / rel_path).is_file(), f"Missing required project file: {rel_path}"
@@ -88,7 +107,6 @@ def test_all_dom_ids_referenced_in_js_exist_in_index_html() -> None:
         source = js_file.read_text(encoding="utf-8")
         referenced_ids.update(id_pattern.findall(source))
 
-    # Default logo canvas ID used by buildSprites()
     referenced_ids.add("logoSprite")
 
     missing = sorted(referenced_ids - inspector.ids)
@@ -125,9 +143,12 @@ def test_local_dev_server_serves_pages_assets_with_expected_headers() -> None:
 
     try:
         checks = [
-            ("/", "text/html", "8-Bit 5D Chess With Multiverse Time Travel"),
-            ("/css/styles.css", "text/css", ".retro-btn"),
+            ("/", "text/html", "5D Chess With Multiverse Time Travel"),
+            ("/css/styles.css", "text/css", "data-theme='sketch'"),
             ("/js/app.js", "application/javascript", "MultiverseRenderer"),
+            ("/js/themes.js", "application/javascript", "THEME_ORDER"),
+            ("/js/social.js", "application/javascript", "SocialManager"),
+            ("/js/multiplayer.js", "application/javascript", "MultiplayerClient"),
         ]
         for path, expected_mime, expected_snippet in checks:
             with urllib.request.urlopen(f"{base_url}{path}", timeout=5) as resp:
@@ -136,6 +157,118 @@ def test_local_dev_server_serves_pages_assets_with_expected_headers() -> None:
                 assert "no-store" in resp.headers.get("Cache-Control", "")
                 body = resp.read().decode("utf-8")
                 assert expected_snippet in body
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+def test_lan_multiplayer_rooms_and_challenges_api() -> None:
+    server = create_server(host="127.0.0.1", port=0, directory=ROOT)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base_url = f"http://127.0.0.1:{server.server_port}"
+
+    try:
+        status, health = _json_request(base_url, "/api/health")
+        assert status == 200 and health["ok"] is True
+
+        # Host creates room
+        status, created = _json_request(
+            base_url,
+            "/api/rooms",
+            {
+                "hostName": "Alice",
+                "hostCode": "CHRONO-1111",
+                "hostSide": "w",
+                "variant": "fairy",
+                "initialState": {"v": 1, "activePlayer": "w", "timelines": []},
+            },
+        )
+        assert status == 201
+        assert created["assignedSide"] == "w"
+        code = created["room"]["code"]
+
+        # List rooms includes hosted room
+        status, listed = _json_request(base_url, "/api/rooms")
+        assert status == 200
+        assert any(r["code"] == code for r in listed["rooms"])
+
+        # Guest joins room
+        status, joined = _json_request(
+            base_url,
+            f"/api/rooms/{code}/join",
+            {"guestName": "Bob", "guestCode": "CHRONO-2222"},
+        )
+        assert status == 200
+        assert joined["assignedSide"] == "b"
+        assert joined["room"]["status"] == "active"
+
+        # Submit move with valid expectedVersion
+        status, moved = _json_request(
+            base_url,
+            f"/api/rooms/{code}/move",
+            {
+                "expectedVersion": 1,
+                "senderName": "Alice",
+                "summary": "(L0 T1) e2→e4",
+                "state": {"v": 1, "activePlayer": "b", "timelines": []},
+            },
+        )
+        assert status == 200 and moved["room"]["version"] == 2
+
+        # Stale version triggers 409 conflict guard
+        status, conflict = _json_request(
+            base_url,
+            f"/api/rooms/{code}/move",
+            {"expectedVersion": 1, "state": {"v": 1}},
+        )
+        assert status == 409 and "room" in conflict
+
+        # In-room chat & rematch
+        status, chatted = _json_request(
+            base_url,
+            f"/api/rooms/{code}/chat",
+            {"sender": "Bob", "text": "Nice 4D move!"},
+        )
+        assert status == 200
+        assert any(m["text"] == "Nice 4D move!" for m in chatted["room"]["chat"])
+
+        status, rematched = _json_request(
+            base_url,
+            f"/api/rooms/{code}/rematch",
+            {"initialState": {"v": 1, "activePlayer": "w", "timelines": []}},
+        )
+        assert status == 200
+        assert rematched["room"]["players"]["w"]["name"] == "Bob"
+        assert rematched["room"]["players"]["b"]["name"] == "Alice"
+
+        # Challenge API
+        status, ch_res = _json_request(
+            base_url,
+            "/api/challenges",
+            {
+                "fromName": "Alice",
+                "fromCode": "CHRONO-1111",
+                "toName": "Bob",
+                "toCode": "CHRONO-2222",
+                "variant": "fairy",
+                "roomCode": code,
+                "note": "Unicorns at dawn!",
+            },
+        )
+        assert status == 201
+        cid = ch_res["challenge"]["id"]
+
+        status, inbox = _json_request(base_url, "/api/challenges?for=CHRONO-2222")
+        assert status == 200 and any(c["id"] == cid for c in inbox["challenges"])
+
+        status, accepted = _json_request(
+            base_url,
+            f"/api/challenges/{cid}/respond",
+            {"status": "accepted"},
+        )
+        assert status == 200 and accepted["status"] == "accepted"
     finally:
         server.shutdown()
         server.server_close()

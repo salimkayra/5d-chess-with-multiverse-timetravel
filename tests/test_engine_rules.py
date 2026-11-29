@@ -1,4 +1,4 @@
-"""Automated 5D Chess engine, Chrono-AI, puzzle, and lesson verification via Node.js."""
+"""Automated 5D Chess engine, themes, Fairy pieces, social/multiplayer, puzzles, lessons & AI tests."""
 
 from __future__ import annotations
 
@@ -22,18 +22,26 @@ def _run_node(script: str) -> None:
     )
 
 
-def test_4d_vectors_and_pixel_sprites_integrity() -> None:
+def test_4d_vectors_themes_and_all_eight_sprites() -> None:
     _run_node(
         """
         import assert from 'node:assert/strict';
         import { DIRS_4D, KNIGHT_JUMPS_4D } from './js/constants.js';
-        import { PIECE_PIXEL_ART, SPRITE_PALETTES } from './js/sprites.js';
+        import { PIECE_TYPES, PIECE_PIXEL_ART, SPRITE_PALETTES } from './js/sprites.js';
+        import { THEMES, THEME_ORDER, getTheme } from './js/themes.js';
 
         assert.equal(DIRS_4D.length, 80, '4D unit directions must be 3^4 - 1 = 80');
         assert.equal(KNIGHT_JUMPS_4D.length, 48, '4D knight leaps must be 4*3*2*2 = 48');
+        assert.deepEqual(THEME_ORDER, ['8bit', 'realistic', 'sketch']);
+        for (const id of THEME_ORDER) {
+          assert.equal(getTheme(id).id, id);
+          assert.ok(THEMES[id].lightPlayable && THEMES[id].darkPlayable);
+        }
 
+        assert.deepEqual(PIECE_TYPES, ['P', 'R', 'N', 'B', 'Q', 'K', 'U', 'D']);
         const validChars = new Set(['.', ...Object.keys(SPRITE_PALETTES.w)]);
-        for (const [piece, rows] of Object.entries(PIECE_PIXEL_ART)) {
+        for (const piece of PIECE_TYPES) {
+          const rows = PIECE_PIXEL_ART[piece];
           assert.equal(rows.length, 16, `Sprite ${piece} must have 16 rows`);
           for (const row of rows) {
             assert.equal(row.length, 16, `Sprite ${piece} row must have 16 columns`);
@@ -54,7 +62,8 @@ def test_standard_opening_and_present_shift() -> None:
           Multiverse,
           generatePieceMovesFromBoard,
           applyMoveToMultiverse,
-          getPostSubmitViolations
+          getPostSubmitViolations,
+          formatMoveNotation
         } from './js/engine.js';
 
         const mv = Multiverse.createStandard();
@@ -73,13 +82,88 @@ def test_standard_opening_and_present_shift() -> None:
         }
         assert.equal(allWhiteMoves.length, 20, 'Standard White opening has 20 spatial moves');
 
-        // Play e2 -> e4 (x=4, y=6 -> x=4, y=4)
         const e4 = allWhiteMoves.find(m => m.from.x === 4 && m.from.y === 6 && m.to.x === 4 && m.to.y === 4);
         assert.ok(e4);
+        assert.equal(formatMoveNotation(e4), '(L0 T1) e2→e4');
         assert.equal(applyMoveToMultiverse(mv, e4, false), true);
         assert.equal(mv.hasPresentShifted(), true);
         assert.equal(getPostSubmitViolations(mv).length, 0);
         assert.deepEqual(mv.getPresentInfo(), { col: 1, color: 'b', t: 1 });
+        """
+    )
+
+
+def test_5d_fairy_unicorn_dragon_en_passant_and_serialization() -> None:
+    _run_node(
+        """
+        import assert from 'node:assert/strict';
+        import {
+          Board,
+          Multiverse,
+          emptyGrid,
+          putPiece,
+          generatePieceMovesFromBoard,
+          applyMoveToMultiverse,
+          formatMoveNotation,
+          serializeMultiverse,
+          deserializeMultiverse
+        } from './js/engine.js';
+
+        // 1. Fairy & Branched variants construct properly
+        const fairyMv = Multiverse.createVariant('fairy');
+        const fb = fairyMv.getBoard(0, 1, 'w');
+        assert.equal(fb.grid[7][2].type, 'U');
+        assert.equal(fb.grid[7][5].type, 'D');
+
+        const branchedMv = Multiverse.createVariant('branched');
+        assert.equal(branchedMv.getPlayableBoards('w').length, 2);
+
+        // 2. Unicorn (3-axis) & Dragon (4-axis) move vectors
+        const mv = new Multiverse('fairy');
+        mv.minBlackL = -1;
+        mv.addBoard(new Board(0, 1, 'w', emptyGrid(), false));
+        mv.addBoard(new Board(-1, 1, 'w', emptyGrid(), false));
+        const g2 = emptyGrid();
+        putPiece(g2, 'd4', 'w', 'U');
+        putPiece(g2, 'e4', 'w', 'D');
+        putPiece(g2, 'a1', 'w', 'K');
+        putPiece(g2, 'h8', 'b', 'K');
+        const b2 = new Board(0, 2, 'w', g2, true);
+        mv.addBoard(b2);
+
+        const uMoves = generatePieceMovesFromBoard(mv, b2, 3, 4);
+        assert.ok(uMoves.some(m => m.to.key === '0,1,w' && m.to.x === 4 && m.to.y === 3), 'Unicorn 3-axis (x,y,t)');
+        assert.ok(uMoves.some(m => m.to.key === '-1,1,w' && m.to.x === 4 && m.to.y === 4), 'Unicorn 3-axis (x,t,l)');
+        assert.equal(uMoves.some(m => m.isSpatial), false, 'Unicorn cannot make pure 1D or 2D spatial moves');
+
+        const dMoves = generatePieceMovesFromBoard(mv, b2, 4, 4);
+        assert.ok(dMoves.some(m => m.to.key === '-1,1,w' && m.to.x === 5 && m.to.y === 3), 'Dragon 4-axis (x,y,t,l)');
+        assert.ok(formatMoveNotation(dMoves[0]).includes('>>'), 'Branch move uses >> 5D notation');
+
+        // 3. Spatial En Passant
+        const epMv = new Multiverse('standard');
+        const eg = emptyGrid();
+        putPiece(eg, 'e1', 'w', 'K');
+        putPiece(eg, 'e8', 'b', 'K');
+        putPiece(eg, 'e5', 'w', 'P', true);
+        putPiece(eg, 'd7', 'b', 'P', false);
+        epMv.addBoard(new Board(0, 1, 'b', eg, true));
+        const bDouble = generatePieceMovesFromBoard(epMv, epMv.getBoard(0, 1, 'b'), 3, 1).find(m => m.to.y === 3);
+        assert.ok(bDouble, 'Black double pawn push');
+        applyMoveToMultiverse(epMv, bDouble, false);
+        const wBoard = epMv.getBoard(0, 2, 'w');
+        const epCap = generatePieceMovesFromBoard(epMv, wBoard, 4, 3).find(m => m.enPassant);
+        assert.ok(epCap && epCap.to.x === 3 && epCap.to.y === 2, 'White en passant capture generated');
+        applyMoveToMultiverse(epMv, epCap, false);
+        const afterEp = epMv.getBoard(0, 2, 'b');
+        assert.equal(afterEp.grid[3][3], null, 'Captured Black pawn removed from d5');
+        assert.equal(afterEp.grid[2][3].type, 'P', 'White pawn landed on d6');
+
+        // 4. Multiverse serialization round-trip
+        const ser = serializeMultiverse(epMv);
+        const restored = deserializeMultiverse(ser);
+        assert.equal(restored.boards.size, epMv.boards.size);
+        assert.equal(restored.getBoard(0, 2, 'b').grid[2][3].color, 'w');
         """
     )
 
@@ -124,7 +208,6 @@ def test_symmetric_castling_and_pawn_multiverse_captures() -> None:
           applyMoveToMultiverse
         } from './js/engine.js';
 
-        // Test White & Black castling
         const mv = new Multiverse();
         const g = emptyGrid();
         putPiece(g, 'e1', 'w', 'K', false);
@@ -146,17 +229,14 @@ def test_symmetric_castling_and_pawn_multiverse_captures() -> None:
         assert.equal(nextB.grid[7][6].type, 'K');
         assert.equal(nextB.grid[7][5].type, 'R');
 
-        // White's castled Rf1 attacks f8, blocking Black kingside castling while queenside remains legal
         const bkBlocked = generatePieceMovesFromBoard(mv, nextB, 4, 0);
         assert.equal(bkBlocked.some(m => m.castling === 'K'), false, 'Rf1 attacking f8 must block Black O-O');
         assert.equal(bkBlocked.some(m => m.castling === 'Q'), true, 'Black O-O-O remains legal');
 
-        // Blocking the f-file restores Black kingside castling too
         putPiece(nextB.grid, 'f2', 'w', 'P', false);
         const bkMoves = generatePieceMovesFromBoard(mv, nextB, 4, 0);
         assert.ok(bkMoves.some(m => m.castling === 'K') && bkMoves.some(m => m.castling === 'Q'));
 
-        // Test pawn multiverse diagonal captures in BOTH dt=-1 and dt=+1
         const mvP = new Multiverse();
         mvP.minBlackL = -1;
         const g0 = emptyGrid();
@@ -205,82 +285,95 @@ def test_all_four_curated_puzzles_and_check_laser_mapping() -> None:
           { idx: 3, fromKey: '1,2,w', fx: 5, fy: 1, toKey: '0,1,w', tx: 5, ty: 1 }
         ];
 
-        // Puzzle #4 starting position: White is spatially checkmated on L0, must have legal softmate escape
         const p4Start = PUZZLES[3].build();
         const startThreats = getCurrentThreats(p4Start);
-        assert.ok(startThreats.length > 0, 'Puzzle #4 White must be detected in check initially');
-        assert.ok(
-          startThreats.every(th => p4Start.boards.has(th.fromKey) && p4Start.boards.has(th.toKey)),
-          'Current threat check-laser keys must map to real boards in mv.boards'
-        );
-        assert.equal(hasAnyLegalMoveset(p4Start), true, 'Puzzle #4 softmate escape must be detected as legal');
+        assert.ok(startThreats.length > 0);
+        assert.ok(startThreats.every(th => p4Start.boards.has(th.fromKey) && p4Start.boards.has(th.toKey)));
+        assert.equal(hasAnyLegalMoveset(p4Start), true);
 
         for (const sol of solutions) {
           const mv = PUZZLES[sol.idx].build();
           const board = mv.boards.get(sol.fromKey);
-          assert.ok(board, `Puzzle #${sol.idx + 1}: missing origin board`);
           const moves = generatePieceMovesFromBoard(mv, board, sol.fx, sol.fy);
           const m = moves.find(x => x.to.key === sol.toKey && x.to.x === sol.tx && x.to.y === sol.ty);
           assert.ok(m, `Puzzle #${sol.idx + 1}: expected solution move not generated`);
 
           assert.equal(applyMoveToMultiverse(mv, m, false), true);
-          assert.equal(mv.hasPresentShifted(), true, `Puzzle #${sol.idx + 1}: present must shift`);
-          assert.equal(getPostSubmitViolations(mv).length, 0, `Puzzle #${sol.idx + 1}: solution must be legal`);
+          assert.equal(mv.hasPresentShifted(), true);
+          assert.equal(getPostSubmitViolations(mv).length, 0);
 
           mv.activePlayer = 'b';
           const threats = getCurrentThreats(mv);
-          assert.ok(threats.length > 0, `Puzzle #${sol.idx + 1}: Black must be in check`);
-          assert.ok(
-            threats.every(th => mv.boards.has(th.fromKey) && mv.boards.has(th.toKey)),
-            `Puzzle #${sol.idx + 1}: all check-laser board keys must exist in mv.boards`
-          );
-          assert.equal(hasAnyLegalMoveset(mv), false, `Puzzle #${sol.idx + 1}: must be checkmate`);
+          assert.ok(threats.length > 0);
+          assert.ok(threats.every(th => mv.boards.has(th.fromKey) && mv.boards.has(th.toKey)));
+          assert.equal(hasAnyLegalMoveset(mv), false);
         }
         """
     )
 
 
-def test_all_guided_lessons_complete_cleanly() -> None:
+def test_all_five_guided_lessons_complete_cleanly() -> None:
     _run_node(
         """
         import assert from 'node:assert/strict';
         import { generatePieceMovesFromBoard, applyMoveToMultiverse } from './js/engine.js';
-        import { GUIDED_LESSONS } from './js/scenarios.js';
+        import { GUIDED_LESSONS, TUTORIAL_PAGES } from './js/scenarios.js';
+
+        assert.equal(GUIDED_LESSONS.length, 5);
+        assert.equal(TUTORIAL_PAGES.length, 5);
 
         // Lesson 1: Spatial move on L0 T1-W
         const l1Prev = GUIDED_LESSONS[0].build();
         const l1Post = l1Prev.clone();
-        const l1Board = l1Post.getBoard(0, 1, 'w');
-        const l1Move = generatePieceMovesFromBoard(l1Post, l1Board, 4, 6)[0];
+        const l1Move = generatePieceMovesFromBoard(l1Post, l1Post.getBoard(0, 1, 'w'), 4, 6)[0];
         applyMoveToMultiverse(l1Post, l1Move, false);
         l1Post.activePlayer = 'b';
         assert.equal(GUIDED_LESSONS[0].checkSuccess(l1Prev, l1Post), true);
 
-        // Lesson 2: White Rook on d4 (3,4) jumps back from 0,2,w to 0,1,w
+        // Lesson 2: White Rook on d4 (3,4) branches back to 0,1,w
         const l2Prev = GUIDED_LESSONS[1].build();
         const l2Post = l2Prev.clone();
-        const l2Board = l2Post.getBoard(0, 2, 'w');
-        const l2Moves = generatePieceMovesFromBoard(l2Post, l2Board, 3, 4);
-        const branchMove = l2Moves.find(m => m.isBranch && m.to.key === '0,1,w' && m.to.x === 3 && m.to.y === 4);
-        assert.ok(branchMove, 'Lesson 2 branch move must be generated');
+        const branchMove = generatePieceMovesFromBoard(l2Post, l2Post.getBoard(0, 2, 'w'), 3, 4)
+          .find(m => m.isBranch && m.to.key === '0,1,w' && m.to.x === 3 && m.to.y === 4);
+        assert.ok(branchMove);
         applyMoveToMultiverse(l2Post, branchMove, false);
         l2Post.activePlayer = 'b';
         assert.equal(GUIDED_LESSONS[1].checkSuccess(l2Prev, l2Post), true);
 
-        // Lesson 3: Chrono Snipe Ra8 -> e8 on 0,3,w
+        // Lesson 3: Parallel jump Rd4 from 0,2,w to -1,2,w
         const l3Prev = GUIDED_LESSONS[2].build();
         const l3Post = l3Prev.clone();
-        const l3Board = l3Post.getBoard(0, 3, 'w');
-        const snipe = generatePieceMovesFromBoard(l3Post, l3Board, 0, 0).find(m => m.to.x === 4 && m.to.y === 0);
-        assert.ok(snipe);
-        applyMoveToMultiverse(l3Post, snipe, false);
+        const parMove = generatePieceMovesFromBoard(l3Post, l3Post.getBoard(0, 2, 'w'), 3, 4)
+          .find(m => m.isParallel && m.to.key === '-1,2,w' && m.to.x === 3 && m.to.y === 4);
+        assert.ok(parMove);
+        applyMoveToMultiverse(l3Post, parMove, false);
         l3Post.activePlayer = 'b';
         assert.equal(GUIDED_LESSONS[2].checkSuccess(l3Prev, l3Post), true);
+
+        // Lesson 4: Chrono Snipe Ra8 -> e8 on 0,3,w
+        const l4Prev = GUIDED_LESSONS[3].build();
+        const l4Post = l4Prev.clone();
+        const snipe = generatePieceMovesFromBoard(l4Post, l4Post.getBoard(0, 3, 'w'), 0, 0)
+          .find(m => m.to.x === 4 && m.to.y === 0);
+        assert.ok(snipe);
+        applyMoveToMultiverse(l4Post, snipe, false);
+        l4Post.activePlayer = 'b';
+        assert.equal(GUIDED_LESSONS[3].checkSuccess(l4Prev, l4Post), true);
+
+        // Lesson 5: 5D Fairy Unicorn 3-axis snipe d4 -> e5 on 0,1,w
+        const l5Prev = GUIDED_LESSONS[4].build();
+        const l5Post = l5Prev.clone();
+        const uniMove = generatePieceMovesFromBoard(l5Post, l5Post.getBoard(0, 2, 'w'), 3, 4)
+          .find(m => m.isBranch && m.to.key === '0,1,w' && m.to.x === 4 && m.to.y === 3);
+        assert.ok(uniMove);
+        applyMoveToMultiverse(l5Post, uniMove, false);
+        l5Post.activePlayer = 'b';
+        assert.equal(GUIDED_LESSONS[4].checkSuccess(l5Prev, l5Post), true);
         """
     )
 
 
-def test_all_five_chrono_ai_tiers_produce_valid_movesets() -> None:
+def test_all_five_chrono_ai_tiers_standard_and_fairy() -> None:
     _run_node(
         """
         import assert from 'node:assert/strict';
@@ -291,24 +384,71 @@ def test_all_five_chrono_ai_tiers_produce_valid_movesets() -> None:
         } from './js/engine.js';
         import { computeAIMoveset } from './js/ai.js';
 
-        for (let level = 1; level <= 5; level++) {
-          const mv = Multiverse.createStandard();
-          const whiteMoves = computeAIMoveset(mv, level);
-          assert.ok(whiteMoves && whiteMoves.length > 0, `AI Lv.${level} failed to compute White opening`);
-          for (const m of whiteMoves) {
-            assert.equal(applyMoveToMultiverse(mv, m, false), true);
-          }
-          assert.equal(mv.hasPresentShifted(), true, `AI Lv.${level} White must shift Present`);
-          assert.equal(getPostSubmitViolations(mv).length, 0, `AI Lv.${level} White produced illegal check`);
+        for (const variant of ['standard', 'fairy']) {
+          for (let level = 1; level <= 5; level++) {
+            const mv = Multiverse.createVariant(variant);
+            const whiteMoves = computeAIMoveset(mv, level);
+            assert.ok(whiteMoves && whiteMoves.length > 0, `AI Lv.${level} (${variant}) White failed`);
+            for (const m of whiteMoves) {
+              assert.equal(applyMoveToMultiverse(mv, m, false), true);
+            }
+            assert.equal(mv.hasPresentShifted(), true);
+            assert.equal(getPostSubmitViolations(mv).length, 0);
 
-          mv.activePlayer = 'b';
-          const blackMoves = computeAIMoveset(mv, level);
-          assert.ok(blackMoves && blackMoves.length > 0, `AI Lv.${level} failed to compute Black reply`);
-          for (const m of blackMoves) {
-            assert.equal(applyMoveToMultiverse(mv, m, false), true);
+            mv.activePlayer = 'b';
+            const blackMoves = computeAIMoveset(mv, level);
+            assert.ok(blackMoves && blackMoves.length > 0, `AI Lv.${level} (${variant}) Black failed`);
+            for (const m of blackMoves) {
+              assert.equal(applyMoveToMultiverse(mv, m, false), true);
+            }
+            assert.equal(mv.hasPresentShifted(), true);
+            assert.equal(getPostSubmitViolations(mv).length, 0);
           }
-          assert.equal(mv.hasPresentShifted(), true, `AI Lv.${level} Black must shift Present`);
-          assert.equal(getPostSubmitViolations(mv).length, 0, `AI Lv.${level} Black produced illegal check`);
         }
+        """
+    )
+
+
+def test_social_friends_challenges_and_multiplayer_turn_links() -> None:
+    _run_node(
+        """
+        import assert from 'node:assert/strict';
+        import { Multiverse, serializeMultiverse, deserializeMultiverse } from './js/engine.js';
+        import { SocialManager, buildChallengeShareUrl, parseChallengeFromHash } from './js/social.js';
+        import { encodeTurnToken, decodeTurnToken, buildTurnShareUrl, parseTurnFromHash } from './js/multiplayer.js';
+
+        const sm = new SocialManager();
+        sm.updateProfile({ name: 'PlayerOne', avatarPiece: 'D' });
+        assert.equal(sm.getProfile().avatarPiece, 'D');
+
+        sm.addFriend({ name: 'Morgan', code: 'CHRONO-88AB', note: 'Weekend rivalry' });
+        assert.equal(sm.getFriends('morgan').length, 1);
+        sm.recordMatchOutcome('CHRONO-88AB', 'win');
+        assert.equal(sm.getFriends('morgan')[0].wins, 1);
+
+        const ch = sm.createChallenge({
+          toName: 'Morgan',
+          toCode: 'CHRONO-88AB',
+          variant: 'fairy',
+          challengerSide: 'b',
+          note: 'Try defending against Dragons!',
+          roomCode: '5DROOM'
+        });
+        const chUrl = buildChallengeShareUrl(ch, 'http://localhost:8000/');
+        const parsedCh = parseChallengeFromHash(chUrl.slice(chUrl.indexOf('#')));
+        assert.equal(parsedCh.fromName, 'PlayerOne');
+        assert.equal(parsedCh.variant, 'fairy');
+        assert.equal(parsedCh.challengerSide, 'b');
+        assert.equal(parsedCh.roomCode, '5DROOM');
+
+        const mv = Multiverse.createVariant('branched');
+        const token = encodeTurnToken(serializeMultiverse(mv), { whiteName: 'PlayerOne', blackName: 'Morgan', variant: 'branched' });
+        const decoded = decodeTurnToken(token);
+        assert.equal(decoded.meta.variant, 'branched');
+        const restored = deserializeMultiverse(decoded.state);
+        assert.equal(restored.getPlayableBoards('w').length, 2);
+
+        const turnUrl = buildTurnShareUrl(serializeMultiverse(mv), { whiteName: 'PlayerOne' }, 'http://localhost:8000/');
+        assert.equal(parseTurnFromHash(turnUrl.slice(turnUrl.indexOf('#'))).meta.whiteName, 'PlayerOne');
         """
     )
