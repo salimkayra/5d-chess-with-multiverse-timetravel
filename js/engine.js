@@ -38,6 +38,19 @@ export function createStandardGrid() {
   return g;
 }
 
+// Authentic 5D Fairy setup: replaces c/f Bishops with a 3-axis Unicorn (U) and 4-axis Dragon (D)
+export function createFairyGrid() {
+  const g = emptyGrid();
+  const back = ['R', 'N', 'U', 'Q', 'K', 'D', 'N', 'R'];
+  for (let x = 0; x < 8; x++) {
+    g[0][x] = { type: back[x], color: 'b', hasMoved: false };
+    g[1][x] = { type: 'P', color: 'b', hasMoved: false };
+    g[6][x] = { type: 'P', color: 'w', hasMoved: false };
+    g[7][x] = { type: back[x], color: 'w', hasMoved: false };
+  }
+  return g;
+}
+
 export function squareName(x, y) {
   return 'abcdefgh'[x] + (8 - y);
 }
@@ -46,8 +59,33 @@ export function formatTimeline(l) {
   return l > 0 ? `L+${l}` : `L${l}`;
 }
 
+// Authentic 5D Chess algebraic notation:
+// Spatial:  (L0 T1) Pe2→e4  /  (L0 T1) O-O
+// Parallel: (L0 T2) Rh7>(L-1 T2)h7
+// Branch:   (L0 T3) Ne7>>(L0 T1)f7
+export function formatMoveNotation(move) {
+  const originPrefix = `(${formatTimeline(move.from.l)} T${move.from.t})`;
+  if (move.castling === 'K') return `${originPrefix} O-O`;
+  if (move.castling === 'Q') return `${originPrefix} O-O-O`;
+
+  const pieceSym = move.pieceType === 'P' ? '' : move.pieceType;
+  const fromSq = squareName(move.from.x, move.from.y);
+  const toSq = squareName(move.to.x, move.to.y);
+  const cap = move.captured ? 'x' : '';
+  const promo = move.promotion ? `=${move.promotion}` : '';
+  const ep = move.enPassant ? ' e.p.' : '';
+
+  if (move.isSpatial) {
+    return `${originPrefix} ${pieceSym}${fromSq}${cap || '→'}${toSq}${promo}${ep}`;
+  }
+
+  const op = move.isBranch ? '>>' : '>';
+  const destPrefix = `(${formatTimeline(move.to.l)} T${move.to.t})`;
+  return `${originPrefix} ${pieceSym}${fromSq}${op}${destPrefix}${cap}${toSq}${promo}`;
+}
+
 export class Board {
-  constructor(l, t, color, grid, isPlayable = true) {
+  constructor(l, t, color, grid, isPlayable = true, enPassantTarget = null) {
     this.l = l;
     this.t = t;
     this.color = color;
@@ -55,37 +93,94 @@ export class Board {
     this.key = `${l},${t},${color}`;
     this.grid = grid;
     this.isPlayable = isPlayable;
+    this.enPassantTarget = enPassantTarget ? { ...enPassantTarget } : null;
   }
 
   clone() {
-    return new Board(this.l, this.t, this.color, cloneGrid(this.grid), this.isPlayable);
+    return new Board(
+      this.l,
+      this.t,
+      this.color,
+      cloneGrid(this.grid),
+      this.isPlayable,
+      this.enPassantTarget
+    );
   }
 }
 
 export class Multiverse {
-  constructor() {
+  constructor(variant = 'standard') {
+    this.variant = variant;
     this.boards = new Map();    // key `${l},${t},${color}` -> Board
     this.timelines = new Map(); // l -> Board[] sorted chronologically
     this.branchLinks = [];      // { parentKey, childKey, parentL, childL, createdBy }
     this.moveArrows = [];       // Staged + recent committed move arrows
+    this.moveLog = [];          // { turnNumber, color, moves: string[] }
     this.maxWhiteL = 0;         // White branches: +1, +2... (rendered ABOVE L0)
     this.minBlackL = 0;         // Black branches: -1, -2... (rendered BELOW L0)
     this.activePlayer = 'w';
   }
 
   static createStandard() {
-    const mv = new Multiverse();
+    const mv = new Multiverse('standard');
     mv.addBoard(new Board(0, 1, 'w', createStandardGrid(), true));
     return mv;
   }
 
+  static createVariant(variant = 'standard') {
+    if (variant === 'fairy') {
+      const mv = new Multiverse('fairy');
+      mv.addBoard(new Board(0, 1, 'w', createFairyGrid(), true));
+      return mv;
+    }
+
+    if (variant === 'branched') {
+      const mv = new Multiverse('branched');
+      mv.minBlackL = -1;
+      const g1w = createStandardGrid();
+      mv.addBoard(new Board(0, 1, 'w', g1w, false));
+
+      const g1b = cloneGrid(g1w);
+      // Opening 1. e4 on L0 to establish history, then branched parallel timeline L-1
+      g1b[4][4] = { ...g1b[6][4], hasMoved: true };
+      g1b[6][4] = null;
+      mv.addBoard(new Board(0, 1, 'b', g1b, false));
+
+      const g2w = cloneGrid(g1b);
+      g2w[3][4] = { ...g2w[1][4], hasMoved: true };
+      g2w[1][4] = null;
+      mv.addBoard(new Board(0, 2, 'w', g2w, true));
+
+      const gm1 = cloneGrid(g1b);
+      gm1[2][2] = { ...gm1[0][1], hasMoved: true };
+      gm1[0][1] = null;
+      mv.addBoard(new Board(-1, 2, 'w', gm1, true));
+
+      mv.branchLinks.push({
+        parentKey: '0,1,b',
+        childKey: '-1,2,w',
+        parentL: 0,
+        childL: -1,
+        createdBy: 'b'
+      });
+      mv.activePlayer = 'w';
+      return mv;
+    }
+
+    return Multiverse.createStandard();
+  }
+
   clone() {
-    const copy = new Multiverse();
+    const copy = new Multiverse(this.variant);
     copy.maxWhiteL = this.maxWhiteL;
     copy.minBlackL = this.minBlackL;
     copy.activePlayer = this.activePlayer;
     copy.branchLinks = this.branchLinks.map((b) => ({ ...b }));
     copy.moveArrows = this.moveArrows.map((a) => ({ ...a }));
+    copy.moveLog = this.moveLog.map((entry) => ({
+      ...entry,
+      moves: [...entry.moves]
+    }));
     for (const [l, chain] of this.timelines.entries()) {
       const clonedChain = chain.map((b) => b.clone());
       copy.timelines.set(l, clonedChain);
@@ -154,11 +249,89 @@ export class Multiverse {
 }
 
 /* ============================================================================
+ * Compact Multiverse Serialization (for Multiplayer & Turn-Code Sharing)
+ * ============================================================================ */
+
+function encodeGridCompact(grid) {
+  return grid.map((row) =>
+    row.map((cell) => (cell ? `${cell.color}${cell.type}${cell.hasMoved ? '1' : '0'}` : ''))
+  );
+}
+
+function decodeGridCompact(rows) {
+  return rows.map((row) =>
+    row.map((token) =>
+      token
+        ? { color: token[0], type: token[1], hasMoved: token[2] === '1' }
+        : null
+    )
+  );
+}
+
+export function serializeMultiverse(mv) {
+  const timelines = [];
+  for (const [l, chain] of mv.timelines.entries()) {
+    timelines.push({
+      l,
+      boards: chain.map((b) => ({
+        l: b.l,
+        t: b.t,
+        color: b.color,
+        isPlayable: b.isPlayable,
+        ep: b.enPassantTarget,
+        grid: encodeGridCompact(b.grid)
+      }))
+    });
+  }
+
+  return {
+    v: 1,
+    variant: mv.variant || 'standard',
+    maxWhiteL: mv.maxWhiteL,
+    minBlackL: mv.minBlackL,
+    activePlayer: mv.activePlayer,
+    branchLinks: mv.branchLinks.map((b) => ({ ...b })),
+    moveArrows: mv.moveArrows.map((a) => ({ ...a })),
+    moveLog: mv.moveLog.map((e) => ({ ...e, moves: [...e.moves] })),
+    timelines
+  };
+}
+
+export function deserializeMultiverse(data) {
+  if (!data || !Array.isArray(data.timelines)) {
+    throw new Error('Invalid serialized multiverse payload');
+  }
+  const mv = new Multiverse(data.variant || 'standard');
+  mv.maxWhiteL = Number(data.maxWhiteL || 0);
+  mv.minBlackL = Number(data.minBlackL || 0);
+  mv.activePlayer = data.activePlayer === 'b' ? 'b' : 'w';
+  mv.branchLinks = Array.isArray(data.branchLinks) ? data.branchLinks.map((b) => ({ ...b })) : [];
+  mv.moveArrows = Array.isArray(data.moveArrows) ? data.moveArrows.map((a) => ({ ...a })) : [];
+  mv.moveLog = Array.isArray(data.moveLog)
+    ? data.moveLog.map((e) => ({ ...e, moves: Array.isArray(e.moves) ? [...e.moves] : [] }))
+    : [];
+
+  for (const tl of data.timelines) {
+    for (const bd of tl.boards) {
+      const board = new Board(
+        bd.l,
+        bd.t,
+        bd.color,
+        decodeGridCompact(bd.grid),
+        Boolean(bd.isPlayable),
+        bd.ep || null
+      );
+      mv.addBoard(board);
+    }
+  }
+  return mv;
+}
+
+/* ============================================================================
  * Symmetric White & Black 4D Move Generation & Execution
  * ============================================================================ */
 
 export function isSquareSpatiallyAttacked(board, tx, ty, byColor) {
-  // Pawns
   const pawnHomeDir = byColor === 'w' ? 1 : -1;
   const py = ty + pawnHomeDir;
   if (py >= 0 && py <= 7) {
@@ -170,7 +343,6 @@ export function isSquareSpatiallyAttacked(board, tx, ty, byColor) {
       }
     }
   }
-  // Knights
   const kSteps = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
   for (const [dx, dy] of kSteps) {
     const nx = tx + dx;
@@ -180,7 +352,6 @@ export function isSquareSpatiallyAttacked(board, tx, ty, byColor) {
       if (p && p.color === byColor && p.type === 'N') return true;
     }
   }
-  // King
   for (let dx = -1; dx <= 1; dx++) {
     for (let dy = -1; dy <= 1; dy++) {
       if (dx === 0 && dy === 0) continue;
@@ -192,7 +363,6 @@ export function isSquareSpatiallyAttacked(board, tx, ty, byColor) {
       }
     }
   }
-  // Orthogonal sliders (R, Q)
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
     for (let s = 1; s < 8; s++) {
       const nx = tx + dx * s;
@@ -205,7 +375,6 @@ export function isSquareSpatiallyAttacked(board, tx, ty, byColor) {
       }
     }
   }
-  // Diagonal sliders (B, Q)
   for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
     for (let s = 1; s < 8; s++) {
       const nx = tx + dx * s;
@@ -234,7 +403,7 @@ export function generatePieceMovesFromBoard(mv, board, x, y, includeCastling = t
     const isSpatial = nl === board.l && nt === board.t;
     const isBranch = !isSpatial && !targetBoard.isPlayable;
     const isParallel = !isSpatial && targetBoard.isPlayable;
-    const captured = targetBoard.grid[ny][nx];
+    const capturedCell = extra.enPassant ? { type: 'P' } : targetBoard.grid[ny][nx];
     const needsPromo = piece.type === 'P' && ((color === 'w' && ny === 0) || (color === 'b' && ny === 7));
 
     moves.push({
@@ -242,20 +411,24 @@ export function generatePieceMovesFromBoard(mv, board, x, y, includeCastling = t
       to: { l: nl, t: nt, color, x: nx, y: ny, key: targetBoard.key },
       pieceType: piece.type,
       color,
-      captured: captured ? captured.type : null,
+      captured: capturedCell ? capturedCell.type : null,
       isSpatial,
       isParallel,
       isBranch,
       promotion: needsPromo ? (extra.promotion || 'Q') : null,
       needsPromo,
-      castling: extra.castling || null
+      castling: extra.castling || null,
+      enPassant: Boolean(extra.enPassant)
     });
   };
 
-  // 1. Sliding Pieces: Rook [1], Bishop [2], Queen [1, 2, 3, 4]
+  // 1. Sliding Pieces:
+  // Rook [1], Bishop [2], Unicorn [3] (triagonal), Dragon [4] (quadragonal), Queen [1, 2, 3, 4]
   const slideAxes =
     piece.type === 'R' ? [1] :
     piece.type === 'B' ? [2] :
+    piece.type === 'U' ? [3] :
+    piece.type === 'D' ? [4] :
     piece.type === 'Q' ? [1, 2, 3, 4] : null;
 
   if (slideAxes) {
@@ -300,7 +473,6 @@ export function generatePieceMovesFromBoard(mv, board, x, y, includeCastling = t
     if (includeCastling && !piece.hasMoved) {
       const homeY = color === 'w' ? 7 : 0;
       if (x === 4 && y === homeY && !isSquareSpatiallyAttacked(board, 4, homeY, oppColor)) {
-        // Kingside (Rook at x = 7)
         const kr = board.grid[homeY][7];
         if (
           kr && kr.type === 'R' && kr.color === color && !kr.hasMoved &&
@@ -310,7 +482,6 @@ export function generatePieceMovesFromBoard(mv, board, x, y, includeCastling = t
         ) {
           pushMove(board.l, board.t, 6, homeY, { castling: 'K' });
         }
-        // Queenside (Rook at x = 0)
         const qr = board.grid[homeY][0];
         if (
           qr && qr.type === 'R' && qr.color === color && !qr.hasMoved &&
@@ -341,11 +512,11 @@ export function generatePieceMovesFromBoard(mv, board, x, y, includeCastling = t
     }
   }
 
-  // 4. Symmetric White & Black Pawns: Spatial (x, y) + Multiverse (t, l)
+  // 4. Symmetric White & Black Pawns: Spatial (x, y) + En Passant + Multiverse (t, l)
   if (piece.type === 'P') {
     const fwdY = color === 'w' ? -1 : 1;
     const startY = color === 'w' ? 6 : 1;
-    const fwdL = color === 'w' ? -1 : 1; // White steps dl = -1; Black steps dl = +1
+    const fwdL = color === 'w' ? -1 : 1;
 
     // Spatial forward 1 & double-step from start rank
     const ny1 = y + fwdY;
@@ -357,13 +528,22 @@ export function generatePieceMovesFromBoard(mv, board, x, y, includeCastling = t
       }
     }
 
-    // Spatial diagonal captures (dx = ±1, dy = fwdY)
+    // Spatial diagonal captures & spatial En Passant
     for (const dx of [-1, 1]) {
       const nx = x + dx;
       if (nx >= 0 && nx <= 7 && ny1 >= 0 && ny1 <= 7) {
         const occ = board.grid[ny1][nx];
         if (occ && occ.color !== color) {
           pushMove(board.l, board.t, nx, ny1);
+        } else if (
+          board.enPassantTarget &&
+          board.enPassantTarget.x === nx &&
+          board.enPassantTarget.y === ny1 &&
+          board.grid[y][nx] &&
+          board.grid[y][nx].type === 'P' &&
+          board.grid[y][nx].color !== color
+        ) {
+          pushMove(board.l, board.t, nx, ny1, { enPassant: true });
         }
       }
     }
@@ -415,7 +595,9 @@ export function applyMoveToMultiverse(mv, move, stagedTag = true) {
     nextGrid[move.from.y][move.from.x] = null;
     nextGrid[move.to.y][move.to.x] = movingPiece;
 
-    if (move.castling === 'K') {
+    if (move.enPassant) {
+      nextGrid[move.from.y][move.to.x] = null;
+    } else if (move.castling === 'K') {
       nextGrid[move.from.y][5] = { ...nextGrid[move.from.y][7], hasMoved: true };
       nextGrid[move.from.y][7] = null;
     } else if (move.castling === 'Q') {
@@ -423,8 +605,13 @@ export function applyMoveToMultiverse(mv, move, stagedTag = true) {
       nextGrid[move.from.y][0] = null;
     }
 
+    let nextEp = null;
+    if (move.pieceType === 'P' && Math.abs(move.to.y - move.from.y) === 2) {
+      nextEp = { x: move.from.x, y: (move.from.y + move.to.y) / 2 };
+    }
+
     const ns = nextSlot(originBoard.t, move.color);
-    const newBoard = new Board(originBoard.l, ns.t, ns.color, nextGrid, true);
+    const newBoard = new Board(originBoard.l, ns.t, ns.color, nextGrid, true, nextEp);
     mv.addBoard(newBoard);
 
     mv.moveArrows.push({
@@ -547,8 +734,6 @@ export function getPostSubmitViolations(mv) {
   return findKingCapturesByColor(mv, oppColor);
 }
 
-// Simulates passing the turn to detect threats against activePlayer's Kings,
-// mapping simulated board keys back to real keys in `mv` so check lasers render cleanly.
 export function getCurrentThreats(mv) {
   const oppColor = mv.activePlayer === 'w' ? 'b' : 'w';
   const sim = mv.clone();
@@ -580,7 +765,6 @@ export function getCurrentThreats(mv) {
   });
 }
 
-// Bounded recursive moveset solver for both White and Black (including softmate escapes)
 export function hasAnyLegalMoveset(mv, nodeBudget = 3200) {
   let nodes = 0;
 
@@ -620,8 +804,6 @@ export function hasAnyLegalMoveset(mv, nodeBudget = 3200) {
       if (dfs(nextMv, depth + 1)) return true;
     }
 
-    // Softmate escape & parallel reinforcement: check if ANY other playable board
-    // (same present column or future) can branch backward before present.col OR jump onto targetBoard
     const otherBoards = playable.filter((b) => b !== targetBoard);
     for (const ob of otherBoards) {
       for (let y = 0; y < 8; y++) {

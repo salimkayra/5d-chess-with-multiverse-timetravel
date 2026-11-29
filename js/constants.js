@@ -1,5 +1,5 @@
 /* ============================================================================
- * 8-Bit 5D Chess — Core Constants & Precomputed 4D Movement Vectors
+ * 8-Bit 5D Chess — Core Constants, Variants & Precomputed 4D Movement Vectors
  * ============================================================================ */
 
 export const PIECE_NAMES = {
@@ -8,16 +8,41 @@ export const PIECE_NAMES = {
   R: 'ROOK',
   B: 'BISHOP',
   N: 'KNIGHT',
-  P: 'PAWN'
+  P: 'PAWN',
+  U: 'UNICORN',
+  D: 'DRAGON'
 };
 
 export const PIECE_VALUES = {
   P: 100,
   N: 320,
   B: 340,
+  U: 410,
+  D: 460,
   R: 520,
   Q: 980,
   K: 20000
+};
+
+export const GAME_VARIANTS = {
+  standard: {
+    id: 'standard',
+    name: 'Standard 5D (8x8)',
+    shortLabel: 'STANDARD',
+    description: 'Classic 8x8 chess pieces across 4D space, turns, and branching timelines.'
+  },
+  fairy: {
+    id: 'fairy',
+    name: '5D Fairy (Unicorns & Dragons)',
+    shortLabel: '5D FAIRY',
+    description: 'Adds authentic 5D Unicorns (3-axis triagonal sliders) and Dragons (4-axis quadragonal sliders).'
+  },
+  branched: {
+    id: 'branched',
+    name: 'Timeline Duel (Pre-Branched)',
+    shortLabel: 'PRE-BRANCHED',
+    description: 'Starts immediately across two active parallel timelines (L0 & L-1) for instant multiverse tactics.'
+  }
 };
 
 export const AI_TIER_NAMES = [
