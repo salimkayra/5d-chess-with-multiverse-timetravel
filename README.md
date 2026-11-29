@@ -1,19 +1,107 @@
-# 8-Bit 5D Chess With Multiverse Time Travel
+# 5D Chess With Multiverse Time Travel (8-Bit, Realistic & Sketch)
 
-A retro 8-bit browser implementation of **5D Chess With Multiverse Time Travel**, built with modular ES JavaScript, HTML5 Canvas pixel-art rendering, Web Audio API chiptune SFX, Tailwind CSS, and a Python `venv` development and testing toolkit ready for **GitHub Pages**.
+An authentic browser implementation of **5D Chess With Multiverse Time Travel** featuring **3 live-switchable graphic styles** (**8-Bit**, **Realistic**, and **Sketch**), **2-Player Pass & Play**, a **Friends & Challenge-a-Friend system**, a **Multiplayer lobby** (LAN/localhost live rooms, multi-tab sync, serverless WebRTC P2P, and shareable turn links), **5-difficulty Chrono-AI**, an **interactive 5-lesson tutorial**, and **4 curated 5D tactical puzzles**.
 
-## Features
+---
 
-- **2-Player Pass & Play (Default Mode):** Full symmetric White (P1) & Black (P2) hotseat play with smart **Auto-Submit**, optional **180° Flip-for-Black** board rotation, turn handoff toasts, and **Dual Undo** (`Undo Staged` + `Undo Turn`).
-- **5-Tier Chrono-AI:** Play as White or Black against 5 AI tiers (`Lv.1 Novice` through `Lv.5 Overlord`) with beam search, +1 timeline awareness, softmate escapes, and past-King snipes.
-- **4D Movement & Multiverse Rules:**
-  - Full 4D piece vectors across `(X, Y, T, L)` for Kings, Queens, Rooks, Bishops, Knights, and symmetric White/Black Pawns (including castling, pawn promotion picker, and multiverse diagonal captures).
-  - **The Present Beam** & **+1 Active Timeline Rule** (`[-min(B, W + 1), +min(W, B + 1)]`).
-  - **Past & Present King Check Validator** with pulsing crimson 4D threat lasers and softmate escape solver.
-- **Interactive Guided Tutorial & 4 Tactical Puzzles:** 3 hands-on live-board lessons plus 4 Mate-in-1 / Softmate Escape 5D chess puzzles.
-- **8-Bit Aesthetic:** Custom 16×16 nearest-neighbor pixel-art piece sprites, CRT scanlines, retro pixel fonts (`Press Start 2P`, `VT323`), and synthesized Web Audio chiptune effects.
+## Quick Start on `http://localhost:8000`
 
-## Controls & Shortcuts
+### 1. Create and activate the Python virtual environment (`venv`)
+
+**Linux / macOS:**
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+**Windows (PowerShell):**
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+### 2. Start the server on `localhost:8000`
+
+```bash
+python scripts/serve.py --port 8000 --open
+```
+
+Then open **[http://localhost:8000/](http://localhost:8000/)** in your browser.
+
+> **Playing with friends on the same Wi-Fi / LAN?**  
+> Bind to all network interfaces so friends can join your live rooms at `http://<your-local-ip>:8000/`:
+> ```bash
+> python scripts/serve.py --host 0.0.0.0 --port 8000
+> ```
+
+---
+
+## Graphic Styles (Switch Live Anytime)
+
+Click **`STYLE: 8-BIT`** in the top bar (or pick a card inside **MODES**) to transform the entire multiverse canvas, pieces, boards, move markers, and HUD instantly:
+
+| Style | Visual Look |
+| --- | --- |
+| **8-Bit Arcade** | 16×16 nearest-neighbor pixel-art sprites, deep cosmic starfield, neon timeline tracks, and subtle CRT scanlines |
+| **Realistic Wood & Marble** | High-resolution shaded Staunton ivory & obsidian pieces on mahogany-and-marble boards with studio lighting |
+| **Hand-Drawn Sketch** | Cross-hatched pen-and-ink illustrations on warm architectural graph-paper parchment with fountain-pen arrows |
+
+---
+
+## Authentic 5D Chess Mechanics & Variants
+
+Choose between **3 variants** inside **MODES**:
+- **Standard 5D (8×8):** Classic chess pieces generalized across 4D coordinates `(X, Y, T, L)`.
+- **5D Fairy (Unicorns & Dragons):** Replaces c/f Bishops with authentic 5D fairy pieces:
+  - **Unicorn (`U`):** Slides equally along **exactly 3 axes** simultaneously (triagonal).
+  - **Dragon (`D`):** Slides equally along **all 4 axes** simultaneously (quadragonal).
+- **Timeline Duel (Pre-Branched):** Starts across two active parallel timelines (`L0` and `L-1`) for immediate cross-timeline tactics.
+
+Additional authentic 5D features:
+- **The Present Beam & +1 Active Timeline Rule** (`[-min(B, W + 1), +min(W, B + 1)]`)
+- **Ghost Time-Branch Preview:** Hover any backward time-travel destination to preview where the new `L+n` or `L-n` board will spawn
+- **Past & Present King Check Validator:** Pulsing crimson lasers highlight every spatial and across-time check, with click-to-focus links in the **LOG** drawer
+- **5D Algebraic Notation Log:** Tracks every turn using `→` (spatial), `>` (parallel cross-timeline jump), and `>>` (timeline-branching time travel)
+- **Symmetric Castling, En Passant, & Pawn Promotion Picker** (including Unicorn/Dragon promotion in 5D Fairy mode)
+
+---
+
+## Game Modes
+
+### 1. 2-Player Pass & Play (Hotseat)
+- Custom P1 & P2 player names (or launch directly against anyone in your Friends list)
+- **Smart Auto-Submit** (`AUTO:ON`), **180° Flip-for-Black** (`FLIP B:ON`), optional **Pass-Device Privacy Curtain**, optional **Match Clocks** (Unlimited / 5m / 10m / 15m), and **Dual Undo** (`UNDO STAGED` + `UNDO TURN`).
+
+### 2. Friends & Challenge-a-Friend System (`FRIENDS`)
+- Customize your display name, piece avatar, and auto-generated **Friend Code** (e.g., `CHRONO-7K2P`)
+- Add, search, and manage friends with persistent head-to-head **W / L / D** records
+- **Challenge a Friend:** Choose opponent, variant, side, and custom taunt/message to generate a shareable **`#challenge=...` invite link** (and automatically open a live LAN room when running on `localhost:8000`!). Friends opening your link see an incoming **Accept / Decline** challenge popup.
+
+### 3. Multiplayer System (`MULTIPLAYER`)
+Supports **4 live & async transports** depending on your setup:
+1. **Localhost / LAN Live Rooms (`localhost:8000`):** Powered by `scripts/serve.py` (`/api/rooms`). Click **HOST LIVE ROOM** to get a 6-character room code and invite URL (`http://localhost:8000/?room=XXXXXX`), with real-time turn sync, room chat, and 1-click rematch.
+2. **Multi-Tab Sync (`TAB-SYNC`):** Uses `BroadcastChannel` to play live across two browser tabs with zero server required (works on GitHub Pages too).
+3. **Direct P2P WebRTC (Serverless):** Copy/paste Offer & Answer handshake codes for real-time peer-to-peer 5D chess directly on static GitHub Pages.
+4. **Async Play-by-Link / Turn Codes:** Click **SHARE TURN** in the log drawer or Multiplayer modal to copy a compact `#turn=...` link containing the entire multiverse state.
+
+### 4. Singleplayer vs Chrono-AI (5 Difficulty Tiers)
+Play as White or Black in any variant against 5 distinct AI tiers:
+1. **Lv.1 Novice** — Gentle spatial moves & light captures
+2. **Lv.2 Apprentice** — Opportunistic parallel jumps & trades
+3. **Lv.3 Tactician** — Guards Kings & respects the +1 active timeline rule
+4. **Lv.4 Chronomancer** — Hunts historical Kings & 4D timeline forks
+5. **Lv.5 Overlord** — Multi-board beam search & lethal chrono-snipes
+
+### 5. Interactive Tutorial & 5D Tactical Puzzles (`TUTORIAL`)
+- **5-Tab Rulebook:** Multiverse Grid, 4D Pieces, The Present & +1 Rule, Past Checks, and 5D Fairy Pieces & Modes
+- **5 Hands-On Guided Lessons:** Spatial Moves, Time-Travel Branching, Parallel Cross-Timeline Jumps, Past-King Chrono Snipes, and 5D Fairy Unicorn 3-Axis Snipes
+- **4 Curated 5D Puzzles:** *#1 Chrono Snipe*, *#2 Parallel Assault*, *#3 Quantum Knight*, and *#4 Reversal of Fate (Softmate Escape)*
+
+---
+
+## Controls & Keyboard Shortcuts
 
 | Action | Control |
 | --- | --- |
@@ -22,77 +110,40 @@ A retro 8-bit browser implementation of **5D Chess With Multiverse Time Travel**
 | Zoom camera | Mouse wheel, pinch-to-zoom, or `+` / `-` HUD buttons |
 | Submit staged turn | `Space` or **SUBMIT TURN** button |
 | Undo last staged move | `Z` or **UNDO STAGED** button |
-| Deselect / close modal | `Esc` |
+| Close modal / deselect | `Esc` |
 
-## Project Structure
+---
 
-```text
-5d-chess/
-├── .github/workflows/pages.yml   # CI test gate + GitHub Pages deployment
-├── .nojekyll                     # Disables Jekyll on GitHub Pages
-├── index.html                    # Static entry point (relative paths for Pages)
-├── css/
-│   └── styles.css                # 8-bit arcade buttons, panels, CRT scanlines
-├── js/
-│   ├── constants.js              # Piece metadata, layout metrics, 4D vectors
-│   ├── engine.js                 # Multiverse state, +1 rule, 4D move gen, solver
-│   ├── ai.js                     # 5-tier Chrono-AI beam search
-│   ├── scenarios.js              # 4 curated 5D puzzles, 3 lessons, rulebook tabs
-│   ├── sprites.js                # 16×16 pixel-art sprite engine & cache
-│   ├── audio.js                  # Web Audio API 8-bit chiptune synthesizer
-│   ├── renderer.js               # HTML5 Canvas multiverse renderer & camera
-│   └── app.js                    # UI wiring, input controls, dual undo, HUD
-├── scripts/
-│   └── serve.py                  # Python local dev server (ES module MIME + no-cache)
-├── tests/
-│   ├── test_project_structure.py # Asset links, DOM IDs, Tailwind v3, dev server tests
-│   └── test_engine_rules.py      # 4D rules, puzzles, lessons, and AI tests via Node
-├── requirements.txt              # Python venv dependencies (pytest)
-├── pyproject.toml                # Python project & pytest configuration
-└── package.json                  # ES module declaration for Node test execution
+## Running Automated Tests (`pytest`)
+
+With your Python `.venv` created and `requirements.txt` installed:
+
+```bash
+.venv/bin/pytest
 ```
 
-## Local Development (Python `venv`)
+The test suite validates:
+- All 4D movement vectors, Unicorn/Dragon fairy moves, En Passant, castling, and +1 active timeline bounds
+- All 4 curated 5D puzzles, all 5 guided lessons, and all 5 Chrono-AI tiers (Standard & 5D Fairy)
+- All 3 graphic styles (`8bit`, `realistic`, `sketch`) and all 8 procedural piece sprites
+- Friend list, `#challenge=` URLs, `#turn=` serialization round-trips, and every DOM ID in `index.html`
+- Live HTTP static serving and the `/api/rooms` & `/api/challenges` multiplayer API in `scripts/serve.py`
 
-1. **Create and activate the virtual environment:**
-
-   ```bash
-   python3 -m venv .venv
-   source .venv/bin/activate
-   pip install -r requirements.txt
-   ```
-
-2. **Run the automated test suite:**
-
-   ```bash
-   .venv/bin/pytest
-   ```
-
-3. **Start the local preview server:**
-
-   ```bash
-   .venv/bin/python scripts/serve.py --port 8000 --open
-   ```
-
-   Then open [http://127.0.0.1:8000/](http://127.0.0.1:8000/).
+---
 
 ## Push to GitHub & Activate GitHub Pages
 
-1. **Set your Git identity (if not already configured globally):**
-
+1. **Configure Git author (if not already set):**
    ```bash
    git config user.name "Your Name"
    git config user.email "you@example.com"
    ```
-
-2. **Add your GitHub remote and push `main`:**
-
+2. **Add your remote and push `main`:**
    ```bash
    git remote add origin https://github.com/<your-username>/<your-repo>.git
    git push -u origin main
    ```
-
 3. **Activate GitHub Pages:**
-   - Open your repository on GitHub → **Settings** → **Pages**.
-   - Under **Build and deployment → Source**, select **GitHub Actions**.
-   - On the next push to `main` (or via **Actions → Test and Deploy to GitHub Pages → Run workflow**), GitHub Actions will run the `pytest` suite inside a Python `venv` and publish the live game automatically.
+   - Open your GitHub repository → **Settings** → **Pages**
+   - Under **Build and deployment → Source**, select **GitHub Actions**
+   - Push to `main` (or trigger **Test and Deploy to GitHub Pages** under **Actions**) to run `pytest` and deploy automatically!
