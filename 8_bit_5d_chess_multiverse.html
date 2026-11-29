@@ -1,0 +1,3326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>8-Bit 5D Chess With Multiverse Time Travel</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Retro 8-Bit Pixel Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-void: #060812;
+      --panel-bg: #10162b;
+      --panel-border: #334168;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-void);
+      color: #f8fafc;
+      font-family: 'VT323', monospace;
+      overflow: hidden;
+      height: 100dvh;
+      width: 100vw;
+    }
+
+    .font-pixel {
+      font-family: 'Press Start 2P', monospace;
+    }
+
+    .font-retro {
+      font-family: 'VT323', monospace;
+    }
+
+    /* Crisp nearest-neighbor 8-bit pixel scaling */
+    canvas, .pixelated {
+      image-rendering: -moz-crisp-edges;
+      image-rendering: -webkit-crisp-edges;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    /* Chunky 8-Bit Arcade Buttons */
+    .retro-btn {
+      font-family: 'Press Start 2P', monospace;
+      border: 3px solid #475569;
+      box-shadow:
+        inset -3px -3px 0px rgba(0, 0, 0, 0.45),
+        inset 3px 3px 0px rgba(255, 255, 255, 0.16),
+        0 4px 0 #020617;
+      transition: transform 0.07s ease, box-shadow 0.07s ease, filter 0.12s ease;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .retro-btn:hover:not(:disabled) {
+      filter: brightness(1.13);
+    }
+    .retro-btn:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow:
+        inset -2px -2px 0px rgba(0, 0, 0, 0.45),
+        inset 2px 2px 0px rgba(255, 255, 255, 0.14),
+        0 1px 0 #020617;
+    }
+    .retro-btn:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+    }
+
+    .retro-panel {
+      background: linear-gradient(180deg, #151d38 0%, #0b1022 100%);
+      border: 3px solid #334168;
+      box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.08), 0 10px 28px rgba(0, 0, 0, 0.78);
+      border-radius: 8px;
+    }
+
+    /* Subtle CRT scanline texture */
+    .scanlines {
+      background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.16) 50%);
+      background-size: 100% 4px;
+    }
+
+    @keyframes pulseSubmit {
+      0%, 100% { box-shadow: 0 0 8px rgba(74, 222, 128, 0.55), 0 4px 0 #052e16; }
+      50% { box-shadow: 0 0 22px rgba(74, 222, 128, 1), 0 4px 0 #052e16; }
+    }
+    .btn-submit-ready {
+      animation: pulseSubmit 1.35s infinite;
+    }
+
+    @keyframes toastPop {
+      0% { opacity: 0; transform: translate(-50%, -14px) scale(0.94); }
+      15% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      82% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -8px) scale(0.97); }
+    }
+    .handoff-toast-anim {
+      animation: toastPop 1.45s ease forwards;
+    }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #090d1a; }
+    ::-webkit-scrollbar-thumb { background: #334168; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #4f639c; }
+  </style>
+</head>
+<body class="flex flex-col h-full w-full scanlines">
+
+  <!-- ================= TOP ARCADE HUD & PASS-AND-PLAY BANNER ================= -->
+  <header class="z-20 flex flex-wrap items-center justify-between gap-2 px-2.5 sm:px-3.5 py-2 bg-[#0c1224] border-b-4 border-[#273558] shrink-0">
+    <!-- Brand & Active Mode Info -->
+    <div class="flex items-center gap-2 sm:gap-2.5">
+      <div class="w-8 h-8 rounded bg-indigo-950 border-2 border-cyan-400 flex items-center justify-center shrink-0">
+        <canvas id="logoSprite" width="16" height="16" class="w-6 h-6 pixelated"></canvas>
+      </div>
+      <div>
+        <h1 class="font-pixel text-[9px] sm:text-[11px] text-cyan-300 tracking-wider leading-tight">8-BIT 5D CHESS</h1>
+        <div class="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm leading-none mt-0.5">
+          <span id="hudModeBadge" class="px-1.5 py-0.5 rounded bg-emerald-900/90 border border-emerald-400 text-emerald-200 font-bold">2P PASS &amp; PLAY</span>
+          <span id="hudBoundsText" class="text-slate-300 hidden md:inline">ACTIVE: [L0..L0]</span>
+          <span id="hudPlayableCount" class="text-cyan-300">BOARDS: 1</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Prominent Center Turn Banner (Color-coded for P1 White vs P2 Black) -->
+    <div id="turnBannerBox" class="flex items-center gap-2 sm:gap-3 px-3 py-1.5 rounded-lg border-2 bg-amber-950/70 border-amber-400 transition-colors duration-200">
+      <div class="flex items-center gap-2">
+        <span id="turnSwatch" class="w-3.5 h-3.5 rounded-xs bg-amber-100 border-2 border-amber-500 inline-block shrink-0"></span>
+        <span id="hudTurnBannerText" class="font-pixel text-[9px] sm:text-[11px] text-amber-200 tracking-wide">P1: WHITE TO MOVE</span>
+      </div>
+      <div class="h-4 w-[2px] bg-slate-600/80 hidden sm:block"></div>
+      <div class="hidden sm:flex items-center gap-1.5 text-sm">
+        <span class="text-emerald-300 font-bold">PRESENT:</span>
+        <span id="hudPresentText" class="font-pixel text-[9px] text-emerald-200">T1-W</span>
+      </div>
+    </div>
+
+    <!-- Ergonomic Toggles & Mode Buttons -->
+    <div class="flex flex-wrap items-center gap-1.5">
+      <button id="btnAutoSubmit" class="retro-btn bg-emerald-900 text-emerald-200 border-emerald-500 px-2 py-1.5 text-[8px]" title="Automatically submit turn when The Present shifts and no extra playable boards remain">
+        AUTO:ON
+      </button>
+      <button id="btnFlipBlack" class="retro-btn bg-slate-800 text-slate-200 border-slate-500 px-2 py-1.5 text-[8px]" title="Rotate 8x8 boards 180° during Black's turn in 2P Pass & Play">
+        FLIP B:OFF
+      </button>
+      <button id="btnSound" class="retro-btn bg-slate-800 text-cyan-300 border-slate-500 px-2 py-1.5 text-[8px]" title="Toggle 8-Bit Chiptune Audio">
+        SFX:ON
+      </button>
+      <button id="btnTutorial" class="retro-btn bg-amber-700 text-amber-100 border-amber-400 px-2 py-1.5 text-[8px]">
+        TUTORIAL
+      </button>
+      <button id="btnMenu" class="retro-btn bg-indigo-700 text-white border-indigo-400 px-2.5 py-1.5 text-[8px]">
+        MODES
+      </button>
+    </div>
+  </header>
+
+  <!-- ================= MAIN MULTIVERSE VIEWPORT ================= -->
+  <main class="relative flex-1 w-full overflow-hidden bg-[#060812]">
+    <canvas id="multiverseCanvas" class="block w-full h-full cursor-grab active:cursor-grabbing touch-none"></canvas>
+
+    <!-- Turn Handoff Retro Toast (P1 White <-> P2 Black) -->
+    <div id="turnHandoffToast" class="hidden pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-30 retro-panel px-4 py-2 border-2">
+      <div class="flex items-center gap-2.5">
+        <canvas id="toastKingSprite" width="16" height="16" class="w-6 h-6 pixelated"></canvas>
+        <div>
+          <div id="toastTitle" class="font-pixel text-[10px] sm:text-xs">P2: BLACK'S TURN</div>
+          <div id="toastSubtitle" class="text-xs sm:text-sm text-slate-300 leading-none mt-0.5">Playable at T1-B</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Guided Interactive Tutorial / Puzzle Banner -->
+    <div id="scenarioBanner" class="hidden absolute top-3 left-3 right-3 sm:right-auto sm:max-w-lg z-20 retro-panel px-3.5 py-2.5 border-fuchsia-400 pointer-events-auto">
+      <div class="flex items-center justify-between gap-2">
+        <span id="scenarioTitle" class="font-pixel text-[9px] sm:text-[10px] text-fuchsia-300">PUZZLE #1</span>
+        <div class="flex items-center gap-1.5">
+          <button id="btnScenarioHint" class="px-2 py-0.5 rounded bg-fuchsia-900 hover:bg-fuchsia-800 border border-fuchsia-400 text-xs text-fuchsia-100">SHOW HINT</button>
+          <button id="btnExitScenario" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-500 text-xs text-slate-200" title="Return to 2P Pass & Play">2P GAME</button>
+        </div>
+      </div>
+      <p id="scenarioGoal" class="text-sm sm:text-base text-slate-100 leading-snug mt-1"></p>
+      <p id="scenarioHintText" class="hidden text-sm text-amber-300 leading-snug mt-1.5 border-t border-slate-700 pt-1.5"></p>
+    </div>
+
+    <!-- Piece Inspector & Quick 4D Jump Target Chips -->
+    <div id="selectionCard" class="hidden absolute bottom-3 left-3 z-20 retro-panel p-2.5 w-[290px] sm:w-80 pointer-events-auto border-cyan-400">
+      <div class="flex items-center justify-between gap-2 border-b border-slate-700 pb-1.5">
+        <div class="flex items-center gap-2">
+          <canvas id="selectedSpriteCanvas" width="16" height="16" class="w-7 h-7 pixelated bg-slate-900 rounded p-0.5 border border-slate-600"></canvas>
+          <div>
+            <div id="selectedPieceTitle" class="font-pixel text-[9px] text-cyan-300">WHITE QUEEN</div>
+            <div id="selectedPieceCoords" class="text-xs sm:text-sm text-slate-300">L0 • T1-W • d1</div>
+          </div>
+        </div>
+        <button id="btnClearSel" class="text-slate-400 hover:text-white px-1.5 text-xl leading-none" title="Deselect [Esc]">&times;</button>
+      </div>
+      <div class="mt-1.5 text-xs sm:text-sm text-slate-200 flex items-center justify-between">
+        <span id="selectedMoveSummary">Spatial: 0 | Parallel: 0 | Time: 0</span>
+      </div>
+      <div id="jumpTargetsContainer" class="hidden mt-1.5 pt-1.5 border-t border-slate-700/80">
+        <div class="text-xs uppercase tracking-wider text-fuchsia-300 font-bold mb-1">4D Parallel &amp; Time Targets (Click to Play):</div>
+        <div id="jumpTargetsList" class="flex flex-wrap gap-1 max-h-32 overflow-y-auto pr-1"></div>
+      </div>
+    </div>
+
+    <!-- Floating Camera & Legend Controls (Bottom Right) -->
+    <div class="absolute bottom-3 right-3 z-20 flex flex-col gap-1.5 items-end pointer-events-auto">
+      <div class="flex items-center gap-1 retro-panel p-1.5">
+        <button id="btnToggleArrows" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs sm:text-sm text-cyan-300 border border-slate-600" title="Toggle Move History Arrows">
+          ARROWS:ON
+        </button>
+        <button id="btnFocusPresent" class="px-2 py-1 rounded bg-emerald-950 hover:bg-emerald-900 text-xs sm:text-sm text-emerald-300 border border-emerald-500" title="Center Camera on Playable Present Board">
+          FOCUS PRESENT
+        </button>
+        <button id="btnFitAll" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs sm:text-sm text-slate-200 border border-slate-600" title="Zoom to Fit Entire Multiverse">
+          FIT ALL
+        </button>
+        <button id="btnZoomOut" class="w-7 h-7 rounded bg-slate-800 hover:bg-slate-700 text-base font-bold text-white border border-slate-600" title="Zoom Out">-</button>
+        <button id="btnZoomIn" class="w-7 h-7 rounded bg-slate-800 hover:bg-slate-700 text-base font-bold text-white border border-slate-600" title="Zoom In">+</button>
+      </div>
+      <div class="hidden lg:flex items-center gap-3 retro-panel px-2.5 py-1 text-xs text-slate-300">
+        <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 inline-block bg-emerald-400 rounded-xs"></i>Spatial</span>
+        <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 inline-block bg-cyan-400 rounded-xs"></i>Parallel Jump</span>
+        <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 inline-block bg-fuchsia-400 rounded-xs"></i>Time Branch</span>
+        <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 inline-block bg-rose-500 rounded-xs"></i>King Check</span>
+      </div>
+    </div>
+
+    <!-- AI Thinking Indicator -->
+    <div id="aiThinkingOverlay" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-20 retro-panel px-4 py-2 border-amber-400 flex items-center gap-2.5">
+      <div class="w-3 h-3 bg-amber-400 animate-ping rounded-xs"></div>
+      <span id="aiThinkingLabel" class="font-pixel text-[9px] sm:text-[10px] text-amber-300">CHRONO-AI COMPUTING...</span>
+    </div>
+  </main>
+
+  <!-- ================= BOTTOM STAGING, DUAL UNDO & SUBMIT BAR ================= -->
+  <footer class="z-20 flex flex-wrap items-center justify-between gap-2 px-2.5 sm:px-3.5 py-2 bg-[#0c1224] border-t-4 border-[#273558] shrink-0">
+    <!-- Live Validation & Check Status -->
+    <div class="flex items-center gap-2 min-w-0 flex-1">
+      <div id="statusBadge" class="px-2 py-0.5 rounded font-pixel text-[8px] sm:text-[9px] bg-amber-950 text-amber-300 border border-amber-400 shrink-0">
+        P1 WHITE
+      </div>
+      <p id="statusMessage" class="text-sm sm:text-lg text-slate-200 truncate">
+        Click any White piece on L0 • T1-W to make a move!
+      </p>
+    </div>
+
+    <!-- Dual Undo (Undo Staged + Undo Turn) & Submit Turn [Space] -->
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 w-full sm:w-auto justify-end">
+      <span id="stagedCountBadge" class="text-xs sm:text-base text-slate-400 mr-0.5">STAGED: 0</span>
+      <button id="btnUndoTurn" disabled class="retro-btn bg-indigo-900 text-indigo-100 border-indigo-400 px-2 sm:px-2.5 py-2 text-[8px]" title="Revert the previous committed turn">
+        UNDO TURN
+      </button>
+      <button id="btnUndoStaged" disabled class="retro-btn bg-slate-700 text-slate-100 border-slate-400 px-2 sm:px-2.5 py-2 text-[8px]" title="Undo last staged move [Z]">
+        UNDO STAGED
+      </button>
+      <button id="btnResetStaged" disabled class="retro-btn bg-amber-800 text-amber-100 border-amber-500 px-2 py-2 text-[8px]" title="Reset all staged moves in current turn">
+        RESET
+      </button>
+      <button id="btnSubmitTurn" disabled class="retro-btn bg-emerald-600 text-slate-950 border-emerald-300 px-3 sm:px-3.5 py-2 text-[8px] sm:text-[9px] font-bold" title="Commit staged moveset [Space]">
+        SUBMIT TURN [SPACE]
+      </button>
+    </div>
+  </footer>
+
+  <!-- ================= MODAL 1: GAME MODES, AI TIERS & PUZZLES (HIDDEN BY DEFAULT SO 2P STARTS IMMEDIATELY) ================= -->
+  <div id="menuModal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-3 backdrop-blur-xs">
+    <div class="retro-panel w-full max-w-3xl max-h-[92dvh] flex flex-col overflow-hidden border-cyan-400">
+      <div class="flex items-center justify-between px-4 py-3 bg-[#162040] border-b-2 border-[#334168]">
+        <h2 class="font-pixel text-xs sm:text-sm text-cyan-300">SELECT MULTIVERSE GAME MODE</h2>
+        <button id="btnCloseMenu" class="retro-btn bg-rose-800 text-white border-rose-400 px-2.5 py-1 text-[9px]">RESUME</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-5 text-base">
+        <!-- 1. Local 2-Player Pass & Play (Primary Featured Mode) -->
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3.5 rounded-lg bg-emerald-950/40 border-2 border-emerald-400">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-pixel text-[10px] sm:text-xs text-emerald-300">1. 2-PLAYER PASS &amp; PLAY</span>
+              <span class="px-1.5 py-0.5 text-xs rounded bg-emerald-800 text-emerald-100 border border-emerald-400">HOTSEAT</span>
+            </div>
+            <p class="text-sm sm:text-base text-slate-200 mt-1">Full symmetric White (P1) &amp; Black (P2) local multiverse match with smart Auto-Submit, Flip-for-Black toggle, and Undo Turn.</p>
+          </div>
+          <button id="btnStart2P" class="retro-btn bg-emerald-600 text-slate-950 border-emerald-300 px-4 py-2.5 text-[9px] shrink-0 font-bold">
+            NEW 2P MATCH
+          </button>
+        </div>
+
+        <!-- 2. Singleplayer vs Chrono-AI (5 Difficulty Tiers) -->
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <span class="font-pixel text-[10px] text-amber-300">2. VS CHRONO-AI (5 DIFFICULTY TIERS)</span>
+            <button id="btnToggleHumanSide" class="px-2.5 py-0.5 rounded bg-indigo-950 hover:bg-indigo-900 border border-indigo-400 text-xs sm:text-sm text-indigo-200">
+              PLAY AS: WHITE (P1)
+            </button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-5 gap-2">
+            <button data-ai-level="1" class="ai-level-btn retro-btn bg-slate-800 hover:bg-indigo-900 p-2.5 text-left flex flex-col justify-between border-emerald-500">
+              <span class="font-pixel text-[8px] text-emerald-300">LV.1 NOVICE</span>
+              <span class="font-retro text-sm text-slate-300 mt-1 leading-tight">Gentle spatial moves &amp; light captures.</span>
+            </button>
+            <button data-ai-level="2" class="ai-level-btn retro-btn bg-slate-800 hover:bg-indigo-900 p-2.5 text-left flex flex-col justify-between border-cyan-400">
+              <span class="font-pixel text-[8px] text-cyan-300">LV.2 APPRENTICE</span>
+              <span class="font-retro text-sm text-slate-200 mt-1 leading-tight">Opportunistic jumps &amp; piece trades.</span>
+            </button>
+            <button data-ai-level="3" class="ai-level-btn retro-btn bg-slate-800 hover:bg-indigo-900 p-2.5 text-left flex flex-col justify-between border-sky-400">
+              <span class="font-pixel text-[8px] text-sky-300">LV.3 TACTICIAN</span>
+              <span class="font-retro text-sm text-slate-300 mt-1 leading-tight">Guards Kings &amp; respects +1 active rule.</span>
+            </button>
+            <button data-ai-level="4" class="ai-level-btn retro-btn bg-slate-800 hover:bg-indigo-900 p-2.5 text-left flex flex-col justify-between border-fuchsia-400">
+              <span class="font-pixel text-[8px] text-fuchsia-300">LV.4 CHRONOMANCER</span>
+              <span class="font-retro text-sm text-slate-300 mt-1 leading-tight">Hunts past-Kings &amp; 4D timeline forks.</span>
+            </button>
+            <button data-ai-level="5" class="ai-level-btn retro-btn bg-slate-800 hover:bg-indigo-900 p-2.5 text-left flex flex-col justify-between border-amber-400">
+              <span class="font-pixel text-[8px] text-amber-300">LV.5 OVERLORD</span>
+              <span class="font-retro text-sm text-slate-300 mt-1 leading-tight">Multi-board beam search &amp; lethal snipes.</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 3. Interactive Guided Tutorial -->
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3 rounded-lg bg-amber-950/35 border-2 border-amber-500/80">
+          <div>
+            <div class="font-pixel text-[10px] text-amber-300">3. INTERACTIVE GUIDED TUTORIAL</div>
+            <p class="text-sm sm:text-base text-slate-300 mt-0.5">Hands-on step-by-step lessons on spatial moves, The Present, branching timelines, +1 rule, and past-King snipes.</p>
+          </div>
+          <div class="flex gap-2 shrink-0">
+            <button id="btnOpenGuideFromMenu" class="retro-btn bg-slate-800 text-amber-200 border-amber-400 px-3 py-2 text-[8px]">RULEBOOK</button>
+            <button id="btnStartInteractiveTutorial" class="retro-btn bg-amber-600 text-slate-950 border-amber-300 px-3 py-2 text-[8px] font-bold">PLAY LESSONS</button>
+          </div>
+        </div>
+
+        <!-- 4. 5D Time-Travel Tactical Puzzles -->
+        <div>
+          <div class="font-pixel text-[10px] text-fuchsia-300 mb-2">4. 5D TIME-TRAVEL TACTICAL PUZZLES</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button data-puzzle-idx="0" class="puzzle-start-btn retro-btn bg-[#1a1333] hover:bg-[#261b47] border-fuchsia-500 p-3 text-left">
+              <div class="flex justify-between items-center">
+                <span class="font-pixel text-[9px] text-fuchsia-300">#1 CHRONO SNIPE</span>
+                <span class="text-xs px-1.5 py-0.5 rounded bg-fuchsia-950 text-fuchsia-200 border border-fuchsia-600">MATE IN 1</span>
+              </div>
+              <p class="font-retro text-sm text-slate-300 mt-1 leading-snug">Aim a Rook down a clear 4D time corridor to checkmate Black's Turn-1 Past King!</p>
+            </button>
+
+            <button data-puzzle-idx="1" class="puzzle-start-btn retro-btn bg-[#1a1333] hover:bg-[#261b47] border-cyan-500 p-3 text-left">
+              <div class="flex justify-between items-center">
+                <span class="font-pixel text-[9px] text-cyan-300">#2 PARALLEL ASSAULT</span>
+                <span class="text-xs px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-200 border border-cyan-600">MATE IN 1</span>
+              </div>
+              <p class="font-retro text-sm text-slate-300 mt-1 leading-snug">Leap a Rook across parallel universes to advance two active timelines at once and mate!</p>
+            </button>
+
+            <button data-puzzle-idx="2" class="puzzle-start-btn retro-btn bg-[#1a1333] hover:bg-[#261b47] border-amber-500 p-3 text-left">
+              <div class="flex justify-between items-center">
+                <span class="font-pixel text-[9px] text-amber-300">#3 QUANTUM KNIGHT</span>
+                <span class="text-xs px-1.5 py-0.5 rounded bg-amber-950 text-amber-200 border border-amber-600">MATE IN 1</span>
+              </div>
+              <p class="font-retro text-sm text-slate-300 mt-1 leading-snug">Warp a Knight 2 turns backward in time and 1 file over for a 4D smothered mate!</p>
+            </button>
+
+            <button data-puzzle-idx="3" class="puzzle-start-btn retro-btn bg-[#1a1333] hover:bg-[#261b47] border-emerald-500 p-3 text-left">
+              <div class="flex justify-between items-center">
+                <span class="font-pixel text-[9px] text-emerald-300">#4 REVERSAL OF FATE</span>
+                <span class="text-xs px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-200 border border-emerald-600">SOFTMATE ESCAPE</span>
+              </div>
+              <p class="font-retro text-sm text-slate-300 mt-1 leading-snug">Timeline L0 is doomed! Jump your Queen into the past to rewind The Present &amp; win!</p>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 2: INTERACTIVE TUTORIAL & RULEBOOK ================= -->
+  <div id="tutorialModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-xs">
+    <div class="retro-panel w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden border-amber-400">
+      <div class="flex items-center justify-between px-4 py-3 bg-[#241b0c] border-b-2 border-amber-500/70">
+        <h2 class="font-pixel text-xs sm:text-sm text-amber-300">5D CHESS GUIDE &amp; LESSONS</h2>
+        <button id="btnCloseTutorial" class="retro-btn bg-slate-800 text-white border-slate-500 px-2.5 py-1 text-[9px]">CLOSE</button>
+      </div>
+
+      <div class="flex flex-wrap gap-1 px-4 pt-3 bg-[#101528] border-b border-slate-700">
+        <button data-tut-tab="0" class="tut-tab-btn font-pixel text-[8px] px-2.5 py-2 rounded-t bg-amber-500 text-slate-950">1. MULTIVERSE</button>
+        <button data-tut-tab="1" class="tut-tab-btn font-pixel text-[8px] px-2.5 py-2 rounded-t bg-slate-800 text-slate-300">2. 4D PIECES</button>
+        <button data-tut-tab="2" class="tut-tab-btn font-pixel text-[8px] px-2.5 py-2 rounded-t bg-slate-800 text-slate-300">3. PRESENT &amp; +1</button>
+        <button data-tut-tab="3" class="tut-tab-btn font-pixel text-[8px] px-2.5 py-2 rounded-t bg-slate-800 text-slate-300">4. PAST CHECKS</button>
+      </div>
+
+      <div id="tutorialContent" class="p-4 overflow-y-auto space-y-3 text-base sm:text-lg text-slate-200 leading-relaxed"></div>
+
+      <div class="px-4 py-2.5 bg-[#0b1020] border-t border-slate-700 flex flex-wrap items-center justify-between gap-2">
+        <span class="text-sm text-slate-300">Want hands-on practice on the live multiverse board?</span>
+        <div class="flex gap-2">
+          <button id="btnStartGuidedFromModal" class="retro-btn bg-amber-600 text-slate-950 border-amber-300 px-3 py-1.5 text-[8px] font-bold">START INTERACTIVE LESSON 1 &raquo;</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 3: PAWN PROMOTION PICKER (WHITE & BLACK) ================= -->
+  <div id="promotionModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3">
+    <div class="retro-panel p-4 border-amber-400 max-w-sm w-full text-center">
+      <div id="promotionHeader" class="font-pixel text-xs text-amber-300 mb-3">PROMOTE PAWN</div>
+      <div id="promotionChoices" class="grid grid-cols-4 gap-2"></div>
+      <button id="btnCancelPromo" class="mt-3 text-sm text-slate-400 hover:text-white underline">Cancel Move</button>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 4: VICTORY / GAME OVER / LESSON COMPLETE ================= -->
+  <div id="gameOverModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3">
+    <div class="retro-panel p-5 border-emerald-400 max-w-md w-full text-center space-y-4">
+      <div id="gameOverBadge" class="inline-block px-3 py-1 rounded bg-emerald-900 border border-emerald-400 font-pixel text-[10px] text-emerald-200">
+        5D MULTIVERSE CHECKMATE
+      </div>
+      <h3 id="gameOverTitle" class="font-pixel text-sm sm:text-base text-amber-300 leading-snug">P1 WHITE WINS!</h3>
+      <p id="gameOverDesc" class="text-base sm:text-lg text-slate-200 leading-snug"></p>
+      <div class="flex flex-wrap items-center justify-center gap-2 pt-2">
+        <button id="btnGameOverInspect" class="retro-btn bg-slate-700 text-white border-slate-400 px-3 py-2 text-[8px]">INSPECT</button>
+        <button id="btnNextScenario" class="hidden retro-btn bg-fuchsia-600 text-white border-fuchsia-300 px-3 py-2 text-[8px]">NEXT &raquo;</button>
+        <button id="btnQuickRematch2P" class="retro-btn bg-emerald-600 text-slate-950 border-emerald-300 px-3 py-2 text-[8px] font-bold">NEW 2P MATCH</button>
+        <button id="btnGameOverMenu" class="retro-btn bg-indigo-700 text-white border-indigo-400 px-3 py-2 text-[8px]">MODES</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ============================================================================
+     * 1. 8-BIT PIXEL ART SPRITE ENGINE & RETRO CHIPTUNE AUDIO SYNTHESIZER
+     * ============================================================================ */
+
+    // 16x16 pixel-art silhouettes:
+    // '.' = transparent, 'O' = crisp outer silhouette, 'F' = primary body, 'S' = royal trim/shade, 'H' = highlight
+    const PIECE_PIXEL_ART = {
+      P: [
+        "................",
+        "......OOOO......",
+        ".....OFFFFO.....",
+        "....OHFFFFSO....",
+        "....OHFFFFSO....",
+        ".....OFFFFO.....",
+        "......OOOO......",
+        ".....OFFFFO.....",
+        "....OHFFFFSO....",
+        ".....OFFFFO.....",
+        "....OFFFFFFO....",
+        "...OHFFFFFFSO...",
+        "..OSSSSSSSSSSO..",
+        "..OFFFFFFFFFFO..",
+        ".OSSSSSSSSSSSSO.",
+        ".OOOOOOOOOOOOOO."
+      ],
+      R: [
+        "................",
+        "..OOO.OOOO.OOO..",
+        "..OFO.OFFO.OFO..",
+        "..OFFFFFFFFFFO..",
+        "..OSSSSSSSSSSO..",
+        "...OOOOOOOOOO...",
+        "....OHFFFFSO....",
+        "....OHFFFFSO....",
+        "....OHFFFFSO....",
+        "....OHFFFFSO....",
+        "...OFFFFFFFFO...",
+        "..OHFFFFFFFFSO..",
+        "..OSSSSSSSSSSO..",
+        ".OFFFFFFFFFFFFO.",
+        ".OSSSSSSSSSSSSO.",
+        ".OOOOOOOOOOOOOO."
+      ],
+      N: [
+        "......OOOO......",
+        "....OOFFFFOO....",
+        "...OHFFFFFFSO...",
+        "..OHFFOFFFFFSO..",
+        ".OHFFFFFFFFFFSO.",
+        ".OHFFFSOOFFFFSO.",
+        ".OOOOO..OHFFFSO.",
+        ".......OHFFFFSO.",
+        "......OHFFFFFSO.",
+        ".....OHFFFFFFSO.",
+        "....OHFFFFFFFSO.",
+        "...OHFFFFFFFFSO.",
+        "..OSSSSSSSSSSSO.",
+        ".OFFFFFFFFFFFFO.",
+        ".OSSSSSSSSSSSSO.",
+        ".OOOOOOOOOOOOOO."
+      ],
+      B: [
+        ".......OO.......",
+        "......OFFO......",
+        "......OOOO......",
+        ".....OFFFFO.....",
+        "....OHFFOFSO....",
+        "...OHFFOFFFSO...",
+        "...OHFFFFFFSO...",
+        "....OHFFFFSO....",
+        ".....OFFFFO.....",
+        "....OFFFFFFO....",
+        "...OHFFFFFFSO...",
+        "..OSSSSSSSSSSO..",
+        "..OFFFFFFFFFFO..",
+        ".OSSSSSSSSSSSSO.",
+        ".OOOOOOOOOOOOOO.",
+        "................"
+      ],
+      Q: [
+        "..OO...OO...OO..",
+        ".OFFO.OFFO.OFFO.",
+        "..OO..OFFO..OO..",
+        "..OO.OFFFFO.OO..",
+        ".OHFOHFFFFSOFSO.",
+        ".OHFFFFFFFFFFSO.",
+        "..OHFFFFFFFFSO..",
+        "..OSSSSSSSSSSO..",
+        "...OHFFFFFFSO...",
+        "...OHFFFFFFSO...",
+        "..OFFFFFFFFFFO..",
+        "..OSSSSSSSSSSO..",
+        ".OFFFFFFFFFFFFO.",
+        ".OSSSSSSSSSSSSO.",
+        ".OOOOOOOOOOOOOO.",
+        "................"
+      ],
+      K: [
+        ".......OO.......",
+        ".....OOOOOO.....",
+        ".....OFFFFO.....",
+        ".......OO.......",
+        "...OOOOOOOOOO...",
+        "..OHFFFSSFFFSO..",
+        ".OHFFFFOOFFFFSO.",
+        ".OHFFFFOOFFFFSO.",
+        "..OHFFFFFFFFSO..",
+        "...OSSSSSSSSO...",
+        "...OHFFFFFFSO...",
+        "..OFFFFFFFFFFO..",
+        "..OSSSSSSSSSSO..",
+        ".OFFFFFFFFFFFFO.",
+        ".OSSSSSSSSSSSSO.",
+        ".OOOOOOOOOOOOOO."
+      ]
+    };
+
+    const PIECE_NAMES = { K: 'KING', Q: 'QUEEN', R: 'ROOK', B: 'BISHOP', N: 'KNIGHT', P: 'PAWN' };
+    const PIECE_VALUES = { P: 100, N: 320, B: 340, R: 520, Q: 980, K: 20000 };
+    const SPRITE_CACHE = {};
+
+    function buildSprites() {
+      // High-contrast palettes:
+      // White ('w'): Obsidian outline + warm ivory body + golden-amber royal trim
+      // Black ('b'): Neon cyan outer rim + deep obsidian-indigo core + vibrant violet-purple trim
+      const palettes = {
+        w: { O: '#090d16', F: '#fffbeb', S: '#f59e0b', H: '#ffffff' },
+        b: { O: '#67e8f9', F: '#171338', S: '#9333ea', H: '#e879f9' }
+      };
+
+      for (const color of ['w', 'b']) {
+        for (const type of Object.keys(PIECE_PIXEL_ART)) {
+          const c = document.createElement('canvas');
+          c.width = 16;
+          c.height = 16;
+          const sCtx = c.getContext('2d');
+          const rows = PIECE_PIXEL_ART[type];
+          const pal = palettes[color];
+          for (let y = 0; y < 16; y++) {
+            for (let x = 0; x < 16; x++) {
+              const ch = rows[y][x];
+              if (ch !== '.' && pal[ch]) {
+                sCtx.fillStyle = pal[ch];
+                sCtx.fillRect(x, y, 1, 1);
+              }
+            }
+          }
+          SPRITE_CACHE[color + type] = c;
+        }
+      }
+
+      const logoCtx = document.getElementById('logoSprite').getContext('2d');
+      logoCtx.imageSmoothingEnabled = false;
+      logoCtx.drawImage(SPRITE_CACHE['wN'], 0, 0);
+    }
+
+    // Web Audio API 8-Bit Chiptune Synthesizer
+    class RetroAudio {
+      constructor() {
+        this.enabled = true;
+        this.ctx = null;
+      }
+      ensureContext() {
+        if (!this.enabled) return false;
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        return !!this.ctx;
+      }
+      tone(freq, duration, type = 'square', delay = 0, vol = 0.075, slideTo = null) {
+        if (!this.ensureContext()) return;
+        const now = this.ctx.currentTime + delay;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.01);
+      }
+      play(sfx) {
+        if (!this.enabled) return;
+        switch (sfx) {
+          case 'select':
+            this.tone(620, 0.05, 'square', 0, 0.055);
+            break;
+          case 'move':
+            this.tone(330, 0.055, 'square', 0, 0.065);
+            this.tone(494, 0.075, 'square', 0.045, 0.065);
+            break;
+          case 'capture':
+            this.tone(220, 0.06, 'sawtooth', 0, 0.085);
+            this.tone(165, 0.085, 'square', 0.05, 0.085);
+            this.tone(523, 0.09, 'square', 0.10, 0.07);
+            break;
+          case 'jump':
+            [392, 523, 659, 784].forEach((f, i) => this.tone(f, 0.065, 'square', i * 0.04, 0.065));
+            break;
+          case 'branch':
+            [330, 440, 554, 659, 880, 1108].forEach((f, i) => this.tone(f, 0.08, 'square', i * 0.042, 0.075));
+            break;
+          case 'check':
+            this.tone(880, 0.11, 'sawtooth', 0, 0.09);
+            this.tone(622, 0.16, 'sawtooth', 0.11, 0.09);
+            break;
+          case 'submit':
+            this.tone(523, 0.065, 'triangle', 0, 0.09);
+            this.tone(784, 0.11, 'square', 0.055, 0.065);
+            break;
+          case 'undo':
+            this.tone(440, 0.06, 'square', 0, 0.06, 250);
+            break;
+          case 'error':
+            this.tone(155, 0.16, 'sawtooth', 0, 0.09);
+            break;
+          case 'win':
+            [523, 659, 784, 1046, 784, 1046].forEach((f, i) =>
+              this.tone(f, i === 5 ? 0.30 : 0.095, 'square', i * 0.085, 0.08)
+            );
+            break;
+        }
+      }
+    }
+
+    const SFX = new RetroAudio();
+
+    /* ============================================================================
+     * 2. PRECOMPUTED 4D MOVEMENT VECTORS (dx, dy, dt, dl)
+     * ============================================================================ */
+
+    const DIRS_4D = [];
+    for (const dx of [-1, 0, 1]) {
+      for (const dy of [-1, 0, 1]) {
+        for (const dt of [-1, 0, 1]) {
+          for (const dl of [-1, 0, 1]) {
+            const axes = (dx !== 0 ? 1 : 0) + (dy !== 0 ? 1 : 0) + (dt !== 0 ? 1 : 0) + (dl !== 0 ? 1 : 0);
+            if (axes > 0) DIRS_4D.push({ dx, dy, dt, dl, axes });
+          }
+        }
+      }
+    }
+
+    const KNIGHT_JUMPS_4D = [];
+    for (let a1 = 0; a1 < 4; a1++) {
+      for (let a2 = 0; a2 < 4; a2++) {
+        if (a1 === a2) continue;
+        for (const s1 of [-2, 2]) {
+          for (const s2 of [-1, 1]) {
+            const v = [0, 0, 0, 0];
+            v[a1] = s1;
+            v[a2] = s2;
+            KNIGHT_JUMPS_4D.push({ dx: v[0], dy: v[1], dt: v[2], dl: v[3] });
+          }
+        }
+      }
+    }
+
+    /* ============================================================================
+     * 3. MULTIVERSE DATA STRUCTURES & +1 ACTIVE TIMELINE RULE
+     * ============================================================================ */
+
+    function halfTurnOf(t, color) {
+      return (t - 1) * 2 + (color === 'b' ? 1 : 0);
+    }
+
+    function nextSlot(t, color) {
+      return color === 'w' ? { t, color: 'b' } : { t: t + 1, color: 'w' };
+    }
+
+    function cloneGrid(grid) {
+      return grid.map(row => row.map(cell => (cell ? { ...cell } : null)));
+    }
+
+    function createStandardGrid() {
+      const g = Array.from({ length: 8 }, () => Array(8).fill(null));
+      const back = ['R', 'N', 'B', 'Q', 'K', 'B', 'N', 'R'];
+      for (let x = 0; x < 8; x++) {
+        g[0][x] = { type: back[x], color: 'b', hasMoved: false };
+        g[1][x] = { type: 'P', color: 'b', hasMoved: false };
+        g[6][x] = { type: 'P', color: 'w', hasMoved: false };
+        g[7][x] = { type: back[x], color: 'w', hasMoved: false };
+      }
+      return g;
+    }
+
+    function squareName(x, y) {
+      return 'abcdefgh'[x] + (8 - y);
+    }
+
+    function formatTimeline(l) {
+      return l > 0 ? `L+${l}` : `L${l}`;
+    }
+
+    class Board {
+      constructor(l, t, color, grid, isPlayable = true) {
+        this.l = l;
+        this.t = t;
+        this.color = color;
+        this.col = halfTurnOf(t, color);
+        this.key = `${l},${t},${color}`;
+        this.grid = grid;
+        this.isPlayable = isPlayable;
+      }
+      clone() {
+        return new Board(this.l, this.t, this.color, cloneGrid(this.grid), this.isPlayable);
+      }
+    }
+
+    class Multiverse {
+      constructor() {
+        this.boards = new Map();       // key `${l},${t},${color}` -> Board
+        this.timelines = new Map();    // l -> Board[] sorted chronologically
+        this.branchLinks = [];         // { parentKey, childKey, parentL, childL, createdBy }
+        this.moveArrows = [];          // Staged + recent committed move arrows
+        this.maxWhiteL = 0;            // White branches: +1, +2... (rendered ABOVE L0)
+        this.minBlackL = 0;            // Black branches: -1, -2... (rendered BELOW L0)
+        this.activePlayer = 'w';
+      }
+
+      static createStandard() {
+        const mv = new Multiverse();
+        mv.addBoard(new Board(0, 1, 'w', createStandardGrid(), true));
+        return mv;
+      }
+
+      clone() {
+        const copy = new Multiverse();
+        copy.maxWhiteL = this.maxWhiteL;
+        copy.minBlackL = this.minBlackL;
+        copy.activePlayer = this.activePlayer;
+        copy.branchLinks = this.branchLinks.map(b => ({ ...b }));
+        copy.moveArrows = this.moveArrows.map(a => ({ ...a }));
+        for (const [l, chain] of this.timelines.entries()) {
+          const clonedChain = chain.map(b => b.clone());
+          copy.timelines.set(l, clonedChain);
+          for (const b of clonedChain) {
+            copy.boards.set(b.key, b);
+          }
+        }
+        return copy;
+      }
+
+      addBoard(board) {
+        this.boards.set(board.key, board);
+        if (!this.timelines.has(board.l)) this.timelines.set(board.l, []);
+        this.timelines.get(board.l).push(board);
+      }
+
+      getBoard(l, t, color) {
+        return this.boards.get(`${l},${t},${color}`) || null;
+      }
+
+      // +1 Active Timeline Rule: active l in [-min(B, W + 1), +min(W, B + 1)]
+      getActiveBounds() {
+        const W = this.maxWhiteL;
+        const B = Math.abs(this.minBlackL);
+        return {
+          minActiveL: -Math.min(B, W + 1),
+          maxActiveL: Math.min(W, B + 1)
+        };
+      }
+
+      isTimelineActive(l) {
+        const { minActiveL, maxActiveL } = this.getActiveBounds();
+        return l >= minActiveL && l <= maxActiveL;
+      }
+
+      // Minimum halfTurn across the tip boards of all ACTIVE timelines
+      getPresentInfo() {
+        const { minActiveL, maxActiveL } = this.getActiveBounds();
+        let minCol = Infinity;
+        for (const [l, chain] of this.timelines.entries()) {
+          if (l < minActiveL || l > maxActiveL || chain.length === 0) continue;
+          const tip = chain[chain.length - 1];
+          if (tip.col < minCol) minCol = tip.col;
+        }
+        if (minCol === Infinity) minCol = 0;
+        return {
+          col: minCol,
+          color: minCol % 2 === 0 ? 'w' : 'b',
+          t: Math.floor(minCol / 2) + 1
+        };
+      }
+
+      hasPresentShifted() {
+        return this.getPresentInfo().color !== this.activePlayer;
+      }
+
+      getPlayableBoards(color = this.activePlayer) {
+        const list = [];
+        for (const chain of this.timelines.values()) {
+          if (chain.length === 0) continue;
+          const tip = chain[chain.length - 1];
+          if (tip.isPlayable && tip.color === color) list.push(tip);
+        }
+        return list;
+      }
+    }
+
+    /* ============================================================================
+     * 4. SYMMETRIC WHITE & BLACK 4D MOVE GENERATION & EXECUTION
+     * ============================================================================ */
+
+    // Helper: check if square (tx, ty) on a single 8x8 board is spatially attacked by `byColor`
+    function isSquareSpatiallyAttacked(board, tx, ty, byColor) {
+      // Pawns
+      const pawnHomeDir = byColor === 'w' ? 1 : -1; // square from which byColor pawn attacks (tx, ty)
+      const py = ty + pawnHomeDir;
+      if (py >= 0 && py <= 7) {
+        for (const dx of [-1, 1]) {
+          const px = tx + dx;
+          if (px >= 0 && px <= 7) {
+            const p = board.grid[py][px];
+            if (p && p.color === byColor && p.type === 'P') return true;
+          }
+        }
+      }
+      // Knights
+      const kSteps = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+      for (const [dx, dy] of kSteps) {
+        const nx = tx + dx, ny = ty + dy;
+        if (nx >= 0 && nx <= 7 && ny >= 0 && ny <= 7) {
+          const p = board.grid[ny][nx];
+          if (p && p.color === byColor && p.type === 'N') return true;
+        }
+      }
+      // King
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          if (dx === 0 && dy === 0) continue;
+          const nx = tx + dx, ny = ty + dy;
+          if (nx >= 0 && nx <= 7 && ny >= 0 && ny <= 7) {
+            const p = board.grid[ny][nx];
+            if (p && p.color === byColor && p.type === 'K') return true;
+          }
+        }
+      }
+      // Orthogonal sliders (R, Q)
+      for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        for (let s = 1; s < 8; s++) {
+          const nx = tx + dx * s, ny = ty + dy * s;
+          if (nx < 0 || nx > 7 || ny < 0 || ny > 7) break;
+          const p = board.grid[ny][nx];
+          if (p) {
+            if (p.color === byColor && (p.type === 'R' || p.type === 'Q')) return true;
+            break;
+          }
+        }
+      }
+      // Diagonal sliders (B, Q)
+      for (const [dx, dy] of [[1,1],[1,-1],[-1,1],[-1,-1]]) {
+        for (let s = 1; s < 8; s++) {
+          const nx = tx + dx * s, ny = ty + dy * s;
+          if (nx < 0 || nx > 7 || ny < 0 || ny > 7) break;
+          const p = board.grid[ny][nx];
+          if (p) {
+            if (p.color === byColor && (p.type === 'B' || p.type === 'Q')) return true;
+            break;
+          }
+        }
+      }
+      return false;
+    }
+
+    function generatePieceMovesFromBoard(mv, board, x, y, includeCastling = true) {
+      const piece = board.grid[y][x];
+      if (!piece || piece.color !== board.color) return [];
+      const moves = [];
+      const color = piece.color;
+      const oppColor = color === 'w' ? 'b' : 'w';
+
+      const pushMove = (nl, nt, nx, ny, extra = {}) => {
+        const targetBoard = mv.getBoard(nl, nt, color);
+        if (!targetBoard) return;
+        const isSpatial = nl === board.l && nt === board.t;
+        const isBranch = !isSpatial && !targetBoard.isPlayable;
+        const isParallel = !isSpatial && targetBoard.isPlayable;
+        const captured = targetBoard.grid[ny][nx];
+        const needsPromo = piece.type === 'P' && ((color === 'w' && ny === 0) || (color === 'b' && ny === 7));
+
+        moves.push({
+          from: { l: board.l, t: board.t, color, x, y, key: board.key },
+          to: { l: nl, t: nt, color, x: nx, y: ny, key: targetBoard.key },
+          pieceType: piece.type,
+          color,
+          captured: captured ? captured.type : null,
+          isSpatial,
+          isParallel,
+          isBranch,
+          promotion: needsPromo ? (extra.promotion || 'Q') : null,
+          needsPromo,
+          castling: extra.castling || null
+        });
+      };
+
+      // 1. Sliding Pieces: Rook [1], Bishop [2], Queen [1, 2, 3, 4]
+      const slideAxes =
+        piece.type === 'R' ? [1] :
+        piece.type === 'B' ? [2] :
+        piece.type === 'Q' ? [1, 2, 3, 4] : null;
+
+      if (slideAxes) {
+        for (const dir of DIRS_4D) {
+          if (!slideAxes.includes(dir.axes)) continue;
+          for (let step = 1; step <= 16; step++) {
+            const nx = x + dir.dx * step;
+            const ny = y + dir.dy * step;
+            const nt = board.t + dir.dt * step;
+            const nl = board.l + dir.dl * step;
+            if (nx < 0 || nx > 7 || ny < 0 || ny > 7 || nt < 1) break;
+            const tb = mv.getBoard(nl, nt, color);
+            if (!tb) break;
+            const occ = tb.grid[ny][nx];
+            if (!occ) {
+              pushMove(nl, nt, nx, ny);
+            } else {
+              if (occ.color !== color) pushMove(nl, nt, nx, ny);
+              break;
+            }
+          }
+        }
+      }
+
+      // 2. King: 1 step in all 80 4D vectors + Symmetric Kingside & Queenside Spatial Castling
+      if (piece.type === 'K') {
+        for (const dir of DIRS_4D) {
+          const nx = x + dir.dx;
+          const ny = y + dir.dy;
+          const nt = board.t + dir.dt;
+          const nl = board.l + dir.dl;
+          if (nx < 0 || nx > 7 || ny < 0 || ny > 7 || nt < 1) continue;
+          const tb = mv.getBoard(nl, nt, color);
+          if (!tb) continue;
+          const occ = tb.grid[ny][nx];
+          if (!occ || occ.color !== color) {
+            pushMove(nl, nt, nx, ny);
+          }
+        }
+
+        if (includeCastling && !piece.hasMoved) {
+          const homeY = color === 'w' ? 7 : 0;
+          if (x === 4 && y === homeY && !isSquareSpatiallyAttacked(board, 4, homeY, oppColor)) {
+            // Kingside (Rook at x = 7)
+            const kr = board.grid[homeY][7];
+            if (kr && kr.type === 'R' && kr.color === color && !kr.hasMoved &&
+                !board.grid[homeY][5] && !board.grid[homeY][6] &&
+                !isSquareSpatiallyAttacked(board, 5, homeY, oppColor) &&
+                !isSquareSpatiallyAttacked(board, 6, homeY, oppColor)) {
+              pushMove(board.l, board.t, 6, homeY, { castling: 'K' });
+            }
+            // Queenside (Rook at x = 0)
+            const qr = board.grid[homeY][0];
+            if (qr && qr.type === 'R' && qr.color === color && !qr.hasMoved &&
+                !board.grid[homeY][1] && !board.grid[homeY][2] && !board.grid[homeY][3] &&
+                !isSquareSpatiallyAttacked(board, 3, homeY, oppColor) &&
+                !isSquareSpatiallyAttacked(board, 2, homeY, oppColor)) {
+              pushMove(board.l, board.t, 2, homeY, { castling: 'Q' });
+            }
+          }
+        }
+      }
+
+      // 3. Knight: 48 4D (2, 1) leaps
+      if (piece.type === 'N') {
+        for (const jmp of KNIGHT_JUMPS_4D) {
+          const nx = x + jmp.dx;
+          const ny = y + jmp.dy;
+          const nt = board.t + jmp.dt;
+          const nl = board.l + jmp.dl;
+          if (nx < 0 || nx > 7 || ny < 0 || ny > 7 || nt < 1) continue;
+          const tb = mv.getBoard(nl, nt, color);
+          if (!tb) continue;
+          const occ = tb.grid[ny][nx];
+          if (!occ || occ.color !== color) {
+            pushMove(nl, nt, nx, ny);
+          }
+        }
+      }
+
+      // 4. Symmetric White & Black Pawns: Spatial (x, y) + Multiverse (t, l)
+      if (piece.type === 'P') {
+        const fwdY = color === 'w' ? -1 : 1;
+        const startY = color === 'w' ? 6 : 1;
+        const fwdL = color === 'w' ? -1 : 1; // White steps dl = -1; Black steps dl = +1
+
+        // Spatial forward 1 & double-step from start rank
+        const ny1 = y + fwdY;
+        if (ny1 >= 0 && ny1 <= 7 && !board.grid[ny1][x]) {
+          pushMove(board.l, board.t, x, ny1);
+          const ny2 = y + fwdY * 2;
+          if ((!piece.hasMoved || y === startY) && y === startY && !board.grid[ny2][x]) {
+            pushMove(board.l, board.t, x, ny2);
+          }
+        }
+
+        // Spatial diagonal captures (dx = ±1, dy = fwdY)
+        for (const dx of [-1, 1]) {
+          const nx = x + dx;
+          if (nx >= 0 && nx <= 7 && ny1 >= 0 && ny1 <= 7) {
+            const occ = board.grid[ny1][nx];
+            if (occ && occ.color !== color) {
+              pushMove(board.l, board.t, nx, ny1);
+            }
+          }
+        }
+
+        // Cross-timeline forward step (dl = fwdL, double-step dl = 2 * fwdL if unmoved)
+        const nl1 = board.l + fwdL;
+        const tb1 = mv.getBoard(nl1, board.t, color);
+        if (tb1 && !tb1.grid[y][x]) {
+          pushMove(nl1, board.t, x, y);
+          if (!piece.hasMoved) {
+            const nl2 = board.l + fwdL * 2;
+            const tb2 = mv.getBoard(nl2, board.t, color);
+            if (tb2 && !tb2.grid[y][x]) {
+              pushMove(nl2, board.t, x, y);
+            }
+          }
+        }
+
+        // Multiverse diagonal capture (dt = -1, dl = fwdL) on same-color boards
+        const ntCap = board.t - 1;
+        if (ntCap >= 1) {
+          const tbCap = mv.getBoard(nl1, ntCap, color);
+          if (tbCap) {
+            const occ = tbCap.grid[y][x];
+            if (occ && occ.color !== color) {
+              pushMove(nl1, ntCap, x, y);
+            }
+          }
+        }
+      }
+
+      return moves;
+    }
+
+    // Mutates `mv` cleanly with deep-cloned grids so historical snapshots are immutable
+    function applyMoveToMultiverse(mv, move, stagedTag = true) {
+      const originBoard = mv.getBoard(move.from.l, move.from.t, move.color);
+      const targetBoard = mv.getBoard(move.to.l, move.to.t, move.color);
+      if (!originBoard || !targetBoard || !originBoard.isPlayable) return false;
+
+      const movingPiece = { ...originBoard.grid[move.from.y][move.from.x], hasMoved: true };
+      if (move.promotion) movingPiece.type = move.promotion;
+
+      if (move.isSpatial) {
+        originBoard.isPlayable = false;
+        const nextGrid = cloneGrid(originBoard.grid);
+        nextGrid[move.from.y][move.from.x] = null;
+        nextGrid[move.to.y][move.to.x] = movingPiece;
+
+        if (move.castling === 'K') {
+          nextGrid[move.from.y][5] = { ...nextGrid[move.from.y][7], hasMoved: true };
+          nextGrid[move.from.y][7] = null;
+        } else if (move.castling === 'Q') {
+          nextGrid[move.from.y][3] = { ...nextGrid[move.from.y][0], hasMoved: true };
+          nextGrid[move.from.y][0] = null;
+        }
+
+        const ns = nextSlot(originBoard.t, move.color);
+        const newBoard = new Board(originBoard.l, ns.t, ns.color, nextGrid, true);
+        mv.addBoard(newBoard);
+
+        mv.moveArrows.push({
+          fromKey: originBoard.key, fromX: move.from.x, fromY: move.from.y,
+          toKey: newBoard.key, toX: move.to.x, toY: move.to.y,
+          kind: 'spatial', staged: stagedTag
+        });
+      } else if (targetBoard.isPlayable) {
+        // Non-branching cross-timeline jump: advances BOTH origin and destination timelines
+        originBoard.isPlayable = false;
+        targetBoard.isPlayable = false;
+
+        const originNextGrid = cloneGrid(originBoard.grid);
+        originNextGrid[move.from.y][move.from.x] = null;
+        const nsOrigin = nextSlot(originBoard.t, move.color);
+        mv.addBoard(new Board(originBoard.l, nsOrigin.t, nsOrigin.color, originNextGrid, true));
+
+        const targetNextGrid = cloneGrid(targetBoard.grid);
+        targetNextGrid[move.to.y][move.to.x] = movingPiece;
+        const nsTarget = nextSlot(targetBoard.t, move.color);
+        const destNewBoard = new Board(targetBoard.l, nsTarget.t, nsTarget.color, targetNextGrid, true);
+        mv.addBoard(destNewBoard);
+
+        mv.moveArrows.push({
+          fromKey: originBoard.key, fromX: move.from.x, fromY: move.from.y,
+          toKey: targetBoard.key, toX: move.to.x, toY: move.to.y,
+          spawnKey: destNewBoard.key,
+          kind: 'parallel', staged: stagedTag
+        });
+      } else {
+        // Time-travel jump to historical board: advances origin timeline & spawns a new parallel timeline!
+        originBoard.isPlayable = false;
+        const originNextGrid = cloneGrid(originBoard.grid);
+        originNextGrid[move.from.y][move.from.x] = null;
+        const nsOrigin = nextSlot(originBoard.t, move.color);
+        mv.addBoard(new Board(originBoard.l, nsOrigin.t, nsOrigin.color, originNextGrid, true));
+
+        // White branches at ++maxWhiteL (+1, +2... above L0); Black branches at --minBlackL (-1, -2... below L0)
+        const newL = move.color === 'w' ? ++mv.maxWhiteL : --mv.minBlackL;
+        const branchGrid = cloneGrid(targetBoard.grid);
+        branchGrid[move.to.y][move.to.x] = movingPiece;
+        const nsBranch = nextSlot(targetBoard.t, move.color);
+        const branchedBoard = new Board(newL, nsBranch.t, nsBranch.color, branchGrid, true);
+        mv.addBoard(branchedBoard);
+
+        mv.branchLinks.push({
+          parentKey: targetBoard.key,
+          childKey: branchedBoard.key,
+          parentL: targetBoard.l,
+          childL: newL,
+          createdBy: move.color
+        });
+
+        mv.moveArrows.push({
+          fromKey: originBoard.key, fromX: move.from.x, fromY: move.from.y,
+          toKey: targetBoard.key, toX: move.to.x, toY: move.to.y,
+          spawnKey: branchedBoard.key,
+          kind: 'branch', staged: stagedTag
+        });
+      }
+
+      return true;
+    }
+
+    /* ============================================================================
+     * 5. MULTIVERSE PAST & PRESENT KING CHECK VALIDATOR + CHECKMATE SOLVER
+     * ============================================================================ */
+
+    // Checks ALL playable boards of `attackerColor` across ALL timelines (active & inactive)
+    // to see if any pseudo-legal move can capture ANY King of `defenderColor` on ANY board
+    function findKingCapturesByColor(mv, attackerColor) {
+      const defenderColor = attackerColor === 'w' ? 'b' : 'w';
+      const threats = [];
+      const playableAttackerBoards = mv.getPlayableBoards(attackerColor);
+
+      for (const b of playableAttackerBoards) {
+        for (let y = 0; y < 8; y++) {
+          for (let x = 0; x < 8; x++) {
+            const p = b.grid[y][x];
+            if (!p || p.color !== attackerColor) continue;
+            const pMoves = generatePieceMovesFromBoard(mv, b, x, y, false);
+            for (const m of pMoves) {
+              const tb = mv.getBoard(m.to.l, m.to.t, attackerColor);
+              if (!tb) continue;
+              const victim = tb.grid[m.to.y][m.to.x];
+              if (victim && victim.type === 'K' && victim.color === defenderColor) {
+                threats.push({
+                  fromKey: b.key, fromX: x, fromY: y,
+                  toKey: tb.key, toX: m.to.x, toY: m.to.y,
+                  attackerType: p.type,
+                  isPastKing: !tb.isPlayable || tb.l !== b.l || tb.t !== b.t
+                });
+              }
+            }
+          }
+        }
+      }
+      return threats;
+    }
+
+    function getPostSubmitViolations(mv) {
+      const oppColor = mv.activePlayer === 'w' ? 'b' : 'w';
+      return findKingCapturesByColor(mv, oppColor);
+    }
+
+    function getCurrentThreats(mv) {
+      const oppColor = mv.activePlayer === 'w' ? 'b' : 'w';
+      const sim = mv.clone();
+      for (const b of sim.getPlayableBoards(mv.activePlayer)) {
+        b.isPlayable = false;
+        const ns = nextSlot(b.t, b.color);
+        sim.addBoard(new Board(b.l, ns.t, ns.color, cloneGrid(b.grid), true));
+      }
+      return findKingCapturesByColor(sim, oppColor);
+    }
+
+    // Bounded recursive moveset solver for both White and Black
+    function hasAnyLegalMoveset(mv, nodeBudget = 3200) {
+      let nodes = 0;
+
+      function dfs(curMv, depth) {
+        if (++nodes > nodeBudget) return true;
+        if (depth > 0 && curMv.hasPresentShifted()) {
+          return getPostSubmitViolations(curMv).length === 0;
+        }
+
+        const present = curMv.getPresentInfo();
+        const playable = curMv.getPlayableBoards(curMv.activePlayer);
+        if (playable.length === 0) return false;
+
+        const presentBoards = playable.filter(b => b.col === present.col);
+        const targetBoard = presentBoards[0] || playable[0];
+
+        const boardMoves = [];
+        for (let y = 0; y < 8; y++) {
+          for (let x = 0; x < 8; x++) {
+            const p = targetBoard.grid[y][x];
+            if (p && p.color === curMv.activePlayer) {
+              boardMoves.push(...generatePieceMovesFromBoard(curMv, targetBoard, x, y));
+            }
+          }
+        }
+
+        boardMoves.sort((a, b) => {
+          const sa = (a.pieceType === 'K' ? 50 : 0) + (a.captured ? 35 : 0) + (a.isBranch ? 20 : 0);
+          const sb = (b.pieceType === 'K' ? 50 : 0) + (b.captured ? 35 : 0) + (b.isBranch ? 20 : 0);
+          return sb - sa;
+        });
+
+        for (const m of boardMoves) {
+          const nextMv = curMv.clone();
+          applyMoveToMultiverse(nextMv, m, true);
+          if (getPostSubmitViolations(nextMv).length > 0) continue;
+          if (dfs(nextMv, depth + 1)) return true;
+        }
+
+        // Softmate escape: check if a future playable board can jump back before present.col
+        const futureBoards = playable.filter(b => b.col > present.col);
+        for (const fb of futureBoards) {
+          for (let y = 0; y < 8; y++) {
+            for (let x = 0; x < 8; x++) {
+              const p = fb.grid[y][x];
+              if (!p || p.color !== curMv.activePlayer) continue;
+              const fMoves = generatePieceMovesFromBoard(curMv, fb, x, y);
+              for (const fm of fMoves) {
+                if (!fm.isBranch) continue;
+                if (halfTurnOf(fm.to.t, fm.to.color) < present.col) {
+                  const nextMv = curMv.clone();
+                  applyMoveToMultiverse(nextMv, fm, true);
+                  if (getPostSubmitViolations(nextMv).length > 0) continue;
+                  if (dfs(nextMv, depth + 1)) return true;
+                }
+              }
+            }
+          }
+        }
+
+        return false;
+      }
+
+      return dfs(mv.clone(), 0);
+    }
+
+    /* ============================================================================
+     * 6. 5-TIER CHRONO-AI ENGINE (NOVICE -> MULTIVERSE OVERLORD)
+     * ============================================================================ */
+
+    function evaluateBoardPosition(board, aiColor) {
+      let score = 0;
+      for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 8; x++) {
+          const p = board.grid[y][x];
+          if (!p) continue;
+          const base = PIECE_VALUES[p.type] || 0;
+          const centerBonus = (3.5 - Math.abs(3.5 - x)) * 4 + (3.5 - Math.abs(3.5 - y)) * 4;
+          const pawnAdvance = p.type === 'P' ? (p.color === 'w' ? (6 - y) * 8 : (y - 1) * 8) : 0;
+          const val = base + centerBonus + pawnAdvance;
+          score += p.color === aiColor ? val : -val;
+        }
+      }
+      return score;
+    }
+
+    function evaluateMultiverseForAI(mv, aiColor, level) {
+      let total = 0;
+      for (const chain of mv.timelines.values()) {
+        if (chain.length === 0) continue;
+        const tip = chain[chain.length - 1];
+        const weight = mv.isTimelineActive(tip.l) ? 1.0 : 0.45;
+        total += evaluateBoardPosition(tip, aiColor) * weight;
+      }
+
+      if (level >= 3) {
+        const myBranches = aiColor === 'w' ? mv.maxWhiteL : Math.abs(mv.minBlackL);
+        const oppBranches = aiColor === 'w' ? Math.abs(mv.minBlackL) : mv.maxWhiteL;
+        if (myBranches > oppBranches + 1) {
+          total -= (myBranches - (oppBranches + 1)) * 185;
+        }
+        const threatsDelivered = getCurrentThreats(mv);
+        total += threatsDelivered.length * (level >= 4 ? 155 : 80);
+      }
+      return total;
+    }
+
+    function scoreSingleAIMove(mv, move, aiColor, level) {
+      if (level === 1) {
+        return (move.isSpatial ? 35 : 0) + (move.captured ? 45 : 0) + Math.random() * 95;
+      }
+
+      let s = Math.random() * (level === 2 ? 42 : 12);
+      if (move.captured) {
+        s += (PIECE_VALUES[move.captured] || 100) * 1.18 - (PIECE_VALUES[move.pieceType] || 100) * 0.12;
+      }
+      if (move.promotion) s += 750;
+      s += (3.5 - Math.abs(3.5 - move.to.x)) * 5 + (3.5 - Math.abs(3.5 - move.to.y)) * 5;
+
+      if (move.isParallel) s += level >= 3 ? 38 : 20;
+      if (move.isBranch) {
+        const myBranches = aiColor === 'w' ? mv.maxWhiteL : Math.abs(mv.minBlackL);
+        const oppBranches = aiColor === 'w' ? Math.abs(mv.minBlackL) : mv.maxWhiteL;
+        if (move.captured && PIECE_VALUES[move.captured] >= 320) s += 145;
+        else if (myBranches <= oppBranches) s += level >= 4 ? 28 : -10;
+        else s -= 170;
+      }
+
+      if (level >= 4) {
+        const sim = mv.clone();
+        applyMoveToMultiverse(sim, move, true);
+        if (getPostSubmitViolations(sim).length > 0) return -999999;
+
+        const oppColor = aiColor === 'w' ? 'b' : 'w';
+        const simCheck = sim.clone();
+        simCheck.activePlayer = oppColor;
+        const checks = getCurrentThreats(simCheck);
+        if (checks.length > 0) {
+          s += checks.some(c => c.isPastKing) ? 310 : 135;
+          if (level === 5 && sim.hasPresentShifted() && !hasAnyLegalMoveset(simCheck, 360)) {
+            s += 120000;
+          }
+        }
+      }
+
+      return s;
+    }
+
+    function computeAIMoveset(startMv, level) {
+      const aiColor = startMv.activePlayer;
+      const beamWidth = [2, 3, 4, 6, 9][level - 1] || 4;
+      let candidates = [{ mv: startMv.clone(), moves: [] }];
+
+      for (let step = 0; step < 8; step++) {
+        const completed = [];
+        const nextBeam = [];
+
+        for (const cand of candidates) {
+          if (cand.moves.length > 0 && cand.mv.hasPresentShifted()) {
+            if (getPostSubmitViolations(cand.mv).length === 0) completed.push(cand);
+            continue;
+          }
+
+          const present = cand.mv.getPresentInfo();
+          const playable = cand.mv.getPlayableBoards(aiColor);
+          const presentBoards = playable.filter(b => b.col === present.col);
+          const targetBoard = presentBoards[0] || playable[0];
+          if (!targetBoard) continue;
+
+          let allMoves = [];
+          for (let y = 0; y < 8; y++) {
+            for (let x = 0; x < 8; x++) {
+              const p = targetBoard.grid[y][x];
+              if (p && p.color === aiColor) {
+                allMoves.push(...generatePieceMovesFromBoard(cand.mv, targetBoard, x, y));
+              }
+            }
+          }
+
+          if (level >= 3) {
+            for (const fb of playable.filter(b => b.col > present.col)) {
+              for (let y = 0; y < 8; y++) {
+                for (let x = 0; x < 8; x++) {
+                  const p = fb.grid[y][x];
+                  if (p && p.color === aiColor) {
+                    const fMoves = generatePieceMovesFromBoard(cand.mv, fb, x, y)
+                      .filter(m => m.isBranch && halfTurnOf(m.to.t, m.to.color) < present.col);
+                    allMoves.push(...fMoves);
+                  }
+                }
+              }
+            }
+          }
+
+          const scored = [];
+          for (const m of allMoves) {
+            const sim = cand.mv.clone();
+            applyMoveToMultiverse(sim, m, true);
+            if (getPostSubmitViolations(sim).length > 0) continue;
+            scored.push({
+              mv: sim,
+              moves: [...cand.moves, m],
+              heuristic: scoreSingleAIMove(cand.mv, m, aiColor, level)
+            });
+          }
+
+          scored.sort((a, b) => b.heuristic - a.heuristic);
+          nextBeam.push(...scored.slice(0, beamWidth));
+        }
+
+        if (completed.length > 0 && nextBeam.length === 0) {
+          candidates = completed;
+          break;
+        }
+        nextBeam.sort((a, b) => b.heuristic - a.heuristic);
+        candidates = [...completed, ...nextBeam.slice(0, beamWidth)];
+        if (candidates.length > 0 && candidates.every(c => c.moves.length > 0 && c.mv.hasPresentShifted())) break;
+      }
+
+      const validFinished = candidates.filter(
+        c => c.moves.length > 0 && c.mv.hasPresentShifted() && getPostSubmitViolations(c.mv).length === 0
+      );
+      if (validFinished.length === 0) return null;
+
+      let best = validFinished[0];
+      let bestEval = -Infinity;
+      for (const fin of validFinished) {
+        const evalMv = fin.mv.clone();
+        evalMv.activePlayer = aiColor === 'w' ? 'b' : 'w';
+        const v = (level === 1 ? Math.random() * 100 : evaluateMultiverseForAI(evalMv, aiColor, level)) +
+          (fin.heuristic || 0) * 0.35;
+        if (v > bestEval) {
+          bestEval = v;
+          best = fin;
+        }
+      }
+      return best.moves;
+    }
+
+    /* ============================================================================
+     * 7. CURATED 5D PUZZLES & INTERACTIVE GUIDED TUTORIAL LESSONS
+     * ============================================================================ */
+
+    function emptyGrid() {
+      return Array.from({ length: 8 }, () => Array(8).fill(null));
+    }
+    function put(grid, sq, color, type, hasMoved = true) {
+      const x = 'abcdefgh'.indexOf(sq[0]);
+      const y = 8 - parseInt(sq[1], 10);
+      grid[y][x] = { type, color, hasMoved };
+    }
+
+    const PUZZLES = [
+      {
+        title: "PUZZLE #1: CHRONO SNIPE (MATE IN 1)",
+        goal: "Black's King fled e8 two turns ago, but its Turn-1 past self is frozen on e8! Deliver 5D Checkmate in 1 move.",
+        hint: "Move your Rook on L0 • T3-W spatially from a8 to e8! On Black's turn, your Rook aims straight back through empty T2-W e8 onto Black's Turn-1 King at e8!",
+        build() {
+          const mv = new Multiverse();
+          const g1w = emptyGrid();
+          put(g1w, 'e8', 'b', 'K'); put(g1w, 'f7', 'b', 'P'); put(g1w, 'g7', 'b', 'P'); put(g1w, 'h7', 'b', 'P');
+          put(g1w, 'a1', 'w', 'R'); put(g1w, 'g1', 'w', 'K'); put(g1w, 'f2', 'w', 'P'); put(g1w, 'g2', 'w', 'P');
+          mv.addBoard(new Board(0, 1, 'w', g1w, false));
+
+          const g1b = cloneGrid(g1w);
+          g1b[7][0] = null; put(g1b, 'a8', 'w', 'R');
+          mv.addBoard(new Board(0, 1, 'b', g1b, false));
+
+          const g2w = cloneGrid(g1b);
+          g2w[0][4] = null; put(g2w, 'f8', 'b', 'K');
+          mv.addBoard(new Board(0, 2, 'w', g2w, false));
+
+          const g2b = cloneGrid(g2w);
+          g2b[7][6] = null; put(g2b, 'h1', 'w', 'K');
+          mv.addBoard(new Board(0, 2, 'b', g2b, false));
+
+          const g3w = cloneGrid(g2b);
+          g3w[0][5] = null; put(g3w, 'g8', 'b', 'K');
+          mv.addBoard(new Board(0, 3, 'w', g3w, true));
+
+          mv.activePlayer = 'w';
+          return mv;
+        }
+      },
+      {
+        title: "PUZZLE #2: PARALLEL ASSAULT (MATE IN 1)",
+        goal: "Timelines L0 and L-1 are both active at Turn 2. Advance BOTH universes and checkmate Black in a single 4D Rook leap!",
+        hint: "Select your White Rook at h7 on L0 (T2-W) and jump 1 timeline DOWN (dl = -1) to h7 on L-1 (T2-W), protected by your f5 Bishop!",
+        build() {
+          const mv = new Multiverse();
+          mv.minBlackL = -1;
+
+          // L0: T1-W -> T1-B -> T2-W (Playable)
+          // Seal (g8, h8, g7) with Black pieces and guard h7 with White Bf5 so Kh8 on L-1 cannot escape across timelines
+          const l0_1w = emptyGrid();
+          put(l0_1w, 'b8', 'b', 'K'); put(l0_1w, 'a7', 'b', 'P'); put(l0_1w, 'b7', 'b', 'P');
+          put(l0_1w, 'g8', 'b', 'R'); put(l0_1w, 'h8', 'b', 'B'); put(l0_1w, 'g7', 'b', 'P');
+          put(l0_1w, 'h1', 'w', 'R'); put(l0_1w, 'f5', 'w', 'B'); put(l0_1w, 'g1', 'w', 'K');
+          mv.addBoard(new Board(0, 1, 'w', l0_1w, false));
+
+          const l0_1b = cloneGrid(l0_1w);
+          l0_1b[7][7] = null; put(l0_1b, 'h7', 'w', 'R');
+          mv.addBoard(new Board(0, 1, 'b', l0_1b, false));
+
+          const l0_2w = cloneGrid(l0_1b);
+          mv.addBoard(new Board(0, 2, 'w', l0_2w, true));
+
+          // L-1 (below L0): T2-W (Playable) with Black King boxed at h8 by Rg8 & Pg7, White Bf5 eyeing h7
+          const lm1_2w = emptyGrid();
+          put(lm1_2w, 'h8', 'b', 'K'); put(lm1_2w, 'g8', 'b', 'R'); put(lm1_2w, 'g7', 'b', 'P');
+          put(lm1_2w, 'f5', 'w', 'B'); put(lm1_2w, 'g1', 'w', 'K'); put(lm1_2w, 'f2', 'w', 'P'); put(lm1_2w, 'g2', 'w', 'P');
+          mv.addBoard(new Board(-1, 2, 'w', lm1_2w, true));
+
+          mv.branchLinks.push({ parentKey: '0,1,b', childKey: '-1,2,w', parentL: 0, childL: -1, createdBy: 'b' });
+          mv.activePlayer = 'w';
+          return mv;
+        }
+      },
+      {
+        title: "PUZZLE #3: QUANTUM KNIGHT (4D SMOTHERED MATE)",
+        goal: "Black's King escaped its corner trap on Turn 2—but on Turn 1 it was smothered at h8! Deliver a 4D Knight checkmate!",
+        hint: "Select your Knight on e7 at L0 • T3-W and leap 2 turns into the past + 1 file right to f7 on L0 • T1-W!",
+        build() {
+          const mv = new Multiverse();
+          const g1w = emptyGrid();
+          put(g1w, 'h8', 'b', 'K'); put(g1w, 'g8', 'b', 'R'); put(g1w, 'g7', 'b', 'P'); put(g1w, 'h7', 'b', 'P');
+          put(g1w, 'd5', 'w', 'N'); put(g1w, 'b1', 'w', 'K');
+          mv.addBoard(new Board(0, 1, 'w', g1w, false));
+
+          const g1b = cloneGrid(g1w);
+          mv.addBoard(new Board(0, 1, 'b', g1b, false));
+
+          const g2w = cloneGrid(g1b);
+          g2w[0][6] = null; put(g2w, 'c8', 'b', 'R');
+          mv.addBoard(new Board(0, 2, 'w', g2w, false));
+
+          const g2b = cloneGrid(g2w);
+          g2b[3][3] = null; put(g2b, 'e7', 'w', 'N');
+          mv.addBoard(new Board(0, 2, 'b', g2b, false));
+
+          const g3w = cloneGrid(g2b);
+          g3w[0][7] = null; put(g3w, 'g8', 'b', 'K');
+          mv.addBoard(new Board(0, 3, 'w', g3w, true));
+
+          mv.activePlayer = 'w';
+          return mv;
+        }
+      },
+      {
+        title: "PUZZLE #4: REVERSAL OF FATE (SOFTMATE ESCAPE)",
+        goal: "Your King on L0 (T2-W) is in unstoppable spatial checkmate! Rewind The Present by branching the past & checkmating Black!",
+        hint: "Ignore doomed L0! Select your White Queen on f7 in L+1 (above L0 at T2-W) and jump diagonally in (T, L) back to f7 on L0 • T1-W!",
+        build() {
+          const mv = new Multiverse();
+          mv.maxWhiteL = 1;
+          mv.minBlackL = -1;
+
+          // L-1 at T2-B (Playable for Black later, so B=1 makes White's new L+2 active!)
+          const lm1_2w = emptyGrid();
+          put(lm1_2w, 'g8', 'b', 'K'); put(lm1_2w, 'f7', 'b', 'P'); put(lm1_2w, 'g7', 'b', 'P'); put(lm1_2w, 'h7', 'b', 'P');
+          put(lm1_2w, 'g1', 'w', 'K'); put(lm1_2w, 'f2', 'w', 'P'); put(lm1_2w, 'g2', 'w', 'P'); put(lm1_2w, 'h2', 'w', 'P');
+          mv.addBoard(new Board(-1, 2, 'w', lm1_2w, false));
+          mv.addBoard(new Board(-1, 2, 'b', cloneGrid(lm1_2w), true));
+
+          // L0 T1-W: Black Ke8 boxed by Rd8, Nf8, Pd7, Pe7, Pf7; White Bc4 aims at f7
+          const l0_1w = emptyGrid();
+          put(l0_1w, 'd8', 'b', 'R'); put(l0_1w, 'e8', 'b', 'K'); put(l0_1w, 'f8', 'b', 'N');
+          put(l0_1w, 'd7', 'b', 'P'); put(l0_1w, 'e7', 'b', 'P'); put(l0_1w, 'f7', 'b', 'P');
+          put(l0_1w, 'c4', 'w', 'B'); put(l0_1w, 'g1', 'w', 'K');
+          put(l0_1w, 'f2', 'w', 'P'); put(l0_1w, 'g2', 'w', 'P'); put(l0_1w, 'h2', 'w', 'P');
+          mv.addBoard(new Board(0, 1, 'w', l0_1w, false));
+          mv.addBoard(new Board(0, 1, 'b', cloneGrid(l0_1w), false));
+
+          // L0 T2-W (Playable, DOOMED spatially!)
+          const l0_2w = emptyGrid();
+          put(l0_2w, 'e8', 'b', 'K'); put(l0_2w, 'a1', 'b', 'R'); put(l0_2w, 'b2', 'b', 'R');
+          put(l0_2w, 'h1', 'w', 'K'); put(l0_2w, 'f2', 'w', 'P'); put(l0_2w, 'g2', 'w', 'P'); put(l0_2w, 'h2', 'w', 'P');
+          mv.addBoard(new Board(0, 2, 'w', l0_2w, true));
+
+          // L+1 T2-W (Playable above L0): White Qf7 poised to jump (dt=-1, dl=-1) to L0 T1-W f7!
+          // Seal d8..f8 & d7..e7 with Black pieces and guard f7 with White Kg6 so branched Ke8 cannot flee into L+1 T2-B!
+          const lp1_2w = emptyGrid();
+          put(lp1_2w, 'a8', 'b', 'K'); put(lp1_2w, 'a7', 'b', 'P'); put(lp1_2w, 'b7', 'b', 'P');
+          put(lp1_2w, 'd8', 'b', 'R'); put(lp1_2w, 'e8', 'b', 'R'); put(lp1_2w, 'f8', 'b', 'B');
+          put(lp1_2w, 'd7', 'b', 'P'); put(lp1_2w, 'e7', 'b', 'P');
+          put(lp1_2w, 'f7', 'w', 'Q'); put(lp1_2w, 'g6', 'w', 'K');
+          mv.addBoard(new Board(1, 2, 'w', lp1_2w, true));
+
+          mv.branchLinks.push({ parentKey: '0,1,b', childKey: '-1,2,w', parentL: 0, childL: -1, createdBy: 'b' });
+          mv.branchLinks.push({ parentKey: '0,1,b', childKey: '1,2,w', parentL: 0, childL: 1, createdBy: 'w' });
+          mv.activePlayer = 'w';
+          return mv;
+        }
+      }
+    ];
+
+    // Interactive Step-by-Step Guided Lessons playable directly on the live canvas!
+    const GUIDED_LESSONS = [
+      {
+        title: "LESSON 1/3: SPATIAL MOVES & THE PRESENT",
+        goal: "Welcome! Play ANY spatial move with White on L0 • T1-W (green dots) and commit your turn to shift THE PRESENT to Black!",
+        hint: "Click any White pawn or Knight on L0 • T1-W, click a green highlighted square, and watch The Present advance to T1-B!",
+        build() {
+          return Multiverse.createStandard();
+        },
+        checkSuccess(prevMv, postMv) {
+          return postMv.boards.has('0,1,b');
+        }
+      },
+      {
+        title: "LESSON 2/3: TIME TRAVEL & TIMELINE BRANCHING",
+        goal: "Jump your White Rook on L0 • T2-W backward in time to L0 • T1-W (magenta highlight or inspector chip) to spawn Timeline L+1!",
+        hint: "Click the White Rook on d4 (L0 • T2-W), then click d4 on L0 • T1-W (or click the magenta [BRANCH] chip in the bottom-left inspector)!",
+        build() {
+          const mv = new Multiverse();
+          const g1w = emptyGrid();
+          put(g1w, 'g8', 'b', 'K'); put(g1w, 'f7', 'b', 'P'); put(g1w, 'g7', 'b', 'P'); put(g1w, 'h7', 'b', 'P');
+          put(g1w, 'd1', 'w', 'R'); put(g1w, 'g1', 'w', 'K'); put(g1w, 'f2', 'w', 'P'); put(g1w, 'g2', 'w', 'P');
+          mv.addBoard(new Board(0, 1, 'w', g1w, false));
+
+          const g1b = cloneGrid(g1w);
+          g1b[7][3] = null; put(g1b, 'd4', 'w', 'R');
+          mv.addBoard(new Board(0, 1, 'b', g1b, false));
+
+          const g2w = cloneGrid(g1b);
+          mv.addBoard(new Board(0, 2, 'w', g2w, true));
+          mv.activePlayer = 'w';
+          return mv;
+        },
+        checkSuccess(prevMv, postMv) {
+          return postMv.maxWhiteL >= 1;
+        }
+      },
+      {
+        title: "LESSON 3/3: PAST-KING CHRONO SNIPE!",
+        goal: "Because historical Kings cannot move, attacking a past King is lethal! Move Ra8 to e8 on T3-W to snipe Black's Turn-1 King!",
+        hint: "Click your White Rook on a8 (L0 • T3-W) and move it spatially to e8!",
+        build() {
+          return PUZZLES[0].build();
+        },
+        checkSuccess(prevMv, postMv) {
+          return !hasAnyLegalMoveset(postMv);
+        }
+      }
+    ];
+
+    const TUTORIAL_PAGES = [
+      `
+        <div class="space-y-3">
+          <h3 class="font-pixel text-xs text-cyan-300">THE 4D MULTIVERSE GRID</h3>
+          <p>Pieces move across <strong>4 discrete coordinates</strong>: File (<strong>X</strong>) &amp; Rank (<strong>Y</strong>) on each 8&times;8 board, plus Turn (<strong>T</strong>, left-to-right) and Timeline (<strong>L</strong>, vertical).</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm bg-slate-900/90 p-3 rounded border border-slate-700">
+            <div><strong class="text-amber-300">WHITE TIMELINES (+L):</strong> Branch ABOVE L0 (<code>L+1, L+2...</code>). Playable White boards glow warm ivory/gold.</div>
+            <div><strong class="text-cyan-300">BLACK TIMELINES (-L):</strong> Branch BELOW L0 (<code>L-1, L-2...</code>). Playable Black boards glow neon cyan/purple.</div>
+          </div>
+          <p><strong class="text-emerald-300">PASS &amp; PLAY ERGONOMICS:</strong> Toggle <strong>AUTO:ON</strong> to hand off turns automatically when no extra playable boards remain, and toggle <strong>FLIP B:ON</strong> to rotate 8&times;8 boards 180&deg; for Black!</p>
+        </div>
+      `,
+      `
+        <div class="space-y-3">
+          <h3 class="font-pixel text-xs text-amber-300">SYMMETRIC 4D PIECE MOVEMENT</h3>
+          <p>Every piece generalizes its 2D movement across <strong>(X, Y, T, L)</strong> onto boards of your own turn color:</p>
+          <ul class="space-y-1.5 text-sm sm:text-base bg-slate-900/90 p-3 rounded border border-slate-700">
+            <li><strong class="text-emerald-300">ROOK:</strong> Slides along <strong>1 axis</strong> (file, rank, pure backward in time, or straight across parallel timelines).</li>
+            <li><strong class="text-cyan-300">BISHOP:</strong> Slides equally along <strong>any 2 axes</strong> (e.g., 2 ranks + 2 turns back).</li>
+            <li><strong class="text-fuchsia-300">QUEEN &amp; KING:</strong> Move along <strong>1, 2, 3, or all 4 axes</strong>! Kings can even step 1 board across time/timelines or castle spatially.</li>
+            <li><strong class="text-amber-300">KNIGHT:</strong> Leaps <strong>2 units on one axis + 1 on another</strong>, jumping over pieces and missing void slots!</li>
+            <li><strong class="text-slate-200">PAWNS:</strong> White advances <code>dy = -1</code> or <code>dl = -1</code>; Black advances <code>dy = +1</code> or <code>dl = +1</code>, promoting with a full piece picker!</li>
+          </ul>
+        </div>
+      `,
+      `
+        <div class="space-y-3">
+          <h3 class="font-pixel text-xs text-fuchsia-300">THE PRESENT &amp; +1 ACTIVE RULE</h3>
+          <div class="bg-slate-900/90 p-3 rounded border border-slate-700 space-y-2 text-sm sm:text-base">
+            <p><strong class="text-emerald-300">THE PRESENT BEAM:</strong> Highlights the earliest half-turn among all <strong>ACTIVE</strong> timelines. You must make moves until The Present shifts to your opponent's color.</p>
+            <p><strong class="text-fuchsia-300">BRANCHING HISTORY:</strong> Landing on a historical board spawns a new parallel timeline without overwriting the past.</p>
+            <p><strong class="text-amber-300">+1 ACTIVE RULE:</strong> Active timelines are bounded by <code>[-min(B, W+1), +min(W, B+1)]</code>. Extra timelines beyond +1 become <strong>INACTIVE</strong> (optional to move on) so neither player can stall forever!</p>
+          </div>
+        </div>
+      `,
+      `
+        <div class="space-y-3">
+          <h3 class="font-pixel text-xs text-rose-400">PAST-KING CHECKS &amp; DUAL UNDO</h3>
+          <div class="bg-slate-900/90 p-3 rounded border border-slate-700 space-y-2 text-sm sm:text-base">
+            <p><strong class="text-rose-300">NO PARADOXES:</strong> You cannot submit a turn if ANY playable opponent board can capture ANY of your Kings—including historical Kings frozen in past turns! Pulsing crimson lasers show every check.</p>
+            <p><strong class="text-cyan-300">DUAL UNDO:</strong> Use <strong>UNDO STAGED [Z]</strong> while building a multi-board turn, or <strong>UNDO TURN</strong> anytime to revert a committed turn in Pass &amp; Play or vs AI!</p>
+          </div>
+        </div>
+      `
+    ];
+
+    /* ============================================================================
+     * 8. APPLICATION STATE, SYMMETRIC HUMAN INPUT & TIMER GUARD
+     * ============================================================================ */
+
+    const BOARD_PX = 160;        // 8 squares * 20px base world size
+    const SQ_PX = 20;            // 20px per square before zoom
+    const COL_STRIDE = 210;      // Horizontal spacing per half-turn
+    const ROW_STRIDE = 218;      // Vertical spacing per timeline
+
+    const APP = {
+      // Default active mode on load is 2-Player Pass & Play!
+      mode: '2p',                // '2p' | 'ai' | 'puzzle' | 'lesson'
+      aiLevel: 2,
+      aiColor: 'b',              // Configurable when starting vs AI
+      puzzleIndex: 0,
+      lessonIndex: 0,
+      aiBusy: false,
+      gameOver: false,
+
+      // Pass-and-Play & UX Toggles
+      autoSubmit: true,          // Smart Auto-Submit ON by default
+      flipForBlack: false,       // 180° 8x8 board rotation for Black in 2P mode
+      showArrows: true,
+
+      // Multiverse & Dual Undo Stacks
+      turnHistory: [],           // Committed full-turn snapshots for `Undo Turn`
+      turnStartMv: null,         // Snapshot at start of current turn
+      stagedHistory: [],         // Intra-turn snapshots for `Undo Staged`
+      mv: null,                  // Current active Multiverse
+
+      // Active Selection & Threats
+      selected: null,            // { l, t, color, x, y, key, moves }
+      hoveredMove: null,
+      pendingPromoMove: null,
+      currentThreats: [],
+      postViolations: [],
+
+      // Managed timers (strictly cleared on mode switch / undo / new game!)
+      timers: [],
+      autoSubmitScheduled: false,
+
+      // Smooth Camera State
+      camX: 80,
+      camY: 0,
+      zoom: 1.25,
+      targetCamX: 80,
+      targetCamY: 0,
+      targetZoom: 1.25,
+      isDragging: false,
+      dragMoved: false,
+      dragStartX: 0,
+      dragStartY: 0,
+      camStartX: 0,
+      camStartY: 0,
+      pinchDist: null,
+
+      stars: []
+    };
+
+    for (let i = 0; i < 120; i++) {
+      APP.stars.push({
+        x: (Math.random() - 0.2) * 3400,
+        y: (Math.random() - 0.5) * 2600,
+        size: Math.random() > 0.8 ? 3 : 2,
+        color: ['#1e293b', '#334155', '#38bdf8', '#818cf8', '#f472b6'][i % 5]
+      });
+    }
+
+    function scheduleTimer(fn, delayMs) {
+      const id = setTimeout(() => {
+        APP.timers = APP.timers.filter(t => t !== id);
+        fn();
+      }, delayMs);
+      APP.timers.push(id);
+      return id;
+    }
+
+    function clearAllTimers() {
+      for (const id of APP.timers) clearTimeout(id);
+      APP.timers = [];
+      APP.autoSubmitScheduled = false;
+      APP.aiBusy = false;
+      document.getElementById('aiThinkingOverlay').classList.add('hidden');
+    }
+
+    // Symmetric human input check: in '2p' BOTH White ('w') and Black ('b') are human-controlled!
+    function isHumanTurn() {
+      if (!APP.mv || APP.gameOver || APP.pendingPromoMove || APP.autoSubmitScheduled) return false;
+      if (APP.mode === '2p') return true;
+      if (APP.mode === 'ai') return APP.mv.activePlayer !== APP.aiColor && !APP.aiBusy;
+      if (APP.mode === 'puzzle' || APP.mode === 'lesson') return APP.mv.activePlayer === 'w';
+      return true;
+    }
+
+    function isBoardFlipped() {
+      return APP.flipForBlack && APP.mode === '2p' && APP.mv && APP.mv.activePlayer === 'b';
+    }
+
+    function logicalToVisualSquare(x, y) {
+      if (isBoardFlipped()) return { vx: 7 - x, vy: 7 - y };
+      return { vx: x, vy: y };
+    }
+
+    function visualToLogicalSquare(vx, vy) {
+      if (isBoardFlipped()) return { x: 7 - vx, y: 7 - vy };
+      return { x: vx, y: vy };
+    }
+
+    // +L (White branches) rendered ABOVE L0 (-l * ROW_STRIDE); -L (Black branches) rendered BELOW L0!
+    function boardOriginWorld(l, col) {
+      return {
+        wx: col * COL_STRIDE,
+        wy: -l * ROW_STRIDE - BOARD_PX / 2
+      };
+    }
+
+    function squareCenterWorld(board, x, y) {
+      const { wx, wy } = boardOriginWorld(board.l, board.col);
+      const { vx, vy } = logicalToVisualSquare(x, y);
+      return {
+        cx: wx + (vx + 0.5) * SQ_PX,
+        cy: wy + (vy + 0.5) * SQ_PX
+      };
+    }
+
+    /* ============================================================================
+     * 9. CAMERA HELPERS & MULTIVERSE 8-BIT CANVAS RENDERER
+     * ============================================================================ */
+
+    const canvas = document.getElementById('multiverseCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function screenToWorld(sx, sy) {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      return {
+        wx: (sx - rect.width / 2) / APP.zoom + APP.camX,
+        wy: (sy - rect.height / 2) / APP.zoom + APP.camY
+      };
+    }
+
+    function setCameraImmediate(x, y, z = APP.zoom) {
+      APP.camX = APP.targetCamX = x;
+      APP.camY = APP.targetCamY = y;
+      APP.zoom = APP.targetZoom = z;
+    }
+
+    function focusCameraOnPresent(immediate = false, adjustZoom = false) {
+      if (!APP.mv) return;
+      const present = APP.mv.getPresentInfo();
+      const playableAtPresent = APP.mv.getPlayableBoards(APP.mv.activePlayer).filter(b => b.col === present.col);
+      let focusL = 0;
+      if (playableAtPresent.length > 0) {
+        focusL = playableAtPresent.reduce((sum, b) => sum + b.l, 0) / playableAtPresent.length;
+      } else {
+        const { minActiveL, maxActiveL } = APP.mv.getActiveBounds();
+        focusL = (minActiveL + maxActiveL) / 2;
+      }
+
+      const tx = present.col * COL_STRIDE + BOARD_PX / 2;
+      const ty = -focusL * ROW_STRIDE;
+      let tz = APP.targetZoom;
+
+      if (adjustZoom) {
+        const { minActiveL, maxActiveL } = APP.mv.getActiveBounds();
+        const rect = canvas.parentElement.getBoundingClientRect();
+        const activeRows = Math.max(1, maxActiveL - minActiveL + 1);
+        tz = Math.max(0.55, Math.min(1.38, (rect.height * 0.80) / (activeRows * ROW_STRIDE + 80)));
+      }
+
+      if (immediate) setCameraImmediate(tx, ty, tz);
+      else {
+        APP.targetCamX = tx;
+        APP.targetCamY = ty;
+        APP.targetZoom = tz;
+      }
+    }
+
+    function fitEntireMultiverse(immediate = false) {
+      if (!APP.mv || APP.mv.boards.size === 0) return;
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const b of APP.mv.boards.values()) {
+        const { wx, wy } = boardOriginWorld(b.l, b.col);
+        minX = Math.min(minX, wx - 90);
+        maxX = Math.max(maxX, wx + BOARD_PX + 55);
+        minY = Math.min(minY, wy - 55);
+        maxY = Math.max(maxY, wy + BOARD_PX + 55);
+      }
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const spanW = Math.max(260, maxX - minX);
+      const spanH = Math.max(260, maxY - minY);
+      const tz = Math.max(0.32, Math.min(1.45, Math.min(rect.width / spanW, rect.height / spanH) * 0.88));
+      const tx = (minX + maxX) / 2;
+      const ty = (minY + maxY) / 2;
+
+      if (immediate) setCameraImmediate(tx, ty, tz);
+      else {
+        APP.targetCamX = tx;
+        APP.targetCamY = ty;
+        APP.targetZoom = tz;
+      }
+    }
+
+    function drawPixelArrow(x1, y1, x2, y2, color, width = 3, dashed = false, curved = true) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = width;
+      if (dashed) ctx.setLineDash([7, 5]);
+
+      let endAngle;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      if (curved && (Math.abs(x2 - x1) > 10 || Math.abs(y2 - y1) > 10)) {
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2;
+        const dist = Math.hypot(x2 - x1, y2 - y1);
+        const offset = Math.min(56, dist * 0.22);
+        const nx = -(y2 - y1) / (dist || 1);
+        const ny = (x2 - x1) / (dist || 1);
+        const cx = mx + nx * offset;
+        const cy = my + ny * offset;
+        ctx.quadraticCurveTo(cx, cy, x2, y2);
+        endAngle = Math.atan2(y2 - cy, x2 - cx);
+      } else {
+        ctx.lineTo(x2, y2);
+        endAngle = Math.atan2(y2 - y1, x2 - x1);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const headLen = Math.max(7, width * 3.1);
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - headLen * Math.cos(endAngle - 0.45), y2 - headLen * Math.sin(endAngle - 0.45));
+      ctx.lineTo(x2 - headLen * Math.cos(endAngle + 0.45), y2 - headLen * Math.sin(endAngle + 0.45));
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function renderMultiverse(timestamp) {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const W = rect.width;
+      const H = rect.height;
+
+      // Smooth camera glide when not manually dragging
+      if (!APP.isDragging) {
+        APP.camX += (APP.targetCamX - APP.camX) * 0.22;
+        APP.camY += (APP.targetCamY - APP.camY) * 0.22;
+        APP.zoom += (APP.targetZoom - APP.zoom) * 0.22;
+      }
+
+      ctx.fillStyle = '#060812';
+      ctx.fillRect(0, 0, W, H);
+
+      if (!APP.mv) {
+        requestAnimationFrame(renderMultiverse);
+        return;
+      }
+
+      const pulse = 0.5 + 0.5 * Math.sin(timestamp * 0.0055);
+      const flipped = isBoardFlipped();
+
+      ctx.save();
+      ctx.translate(W / 2, H / 2);
+      ctx.scale(APP.zoom, APP.zoom);
+      ctx.translate(-APP.camX, -APP.camY);
+      ctx.imageSmoothingEnabled = false;
+
+      // 1. 8-Bit Starfield
+      for (const st of APP.stars) {
+        ctx.fillStyle = st.color;
+        ctx.fillRect(st.x, st.y, st.size, st.size);
+      }
+
+      // 2. Timeline Horizontal Tracks & Left Badges (+L above L0, -L below L0)
+      const sortedL = Array.from(APP.mv.timelines.keys()).sort((a, b) => b - a);
+      for (const l of sortedL) {
+        const chain = APP.mv.timelines.get(l);
+        if (!chain || chain.length === 0) continue;
+        const firstB = chain[0];
+        const lastB = chain[chain.length - 1];
+        const isActive = APP.mv.isTimelineActive(l);
+        const startPos = boardOriginWorld(l, firstB.col);
+        const endPos = boardOriginWorld(l, lastB.col);
+        const rowCenterY = -l * ROW_STRIDE;
+
+        ctx.fillStyle = isActive ? 'rgba(30, 41, 78, 0.36)' : 'rgba(15, 23, 42, 0.20)';
+        ctx.fillRect(startPos.wx - 24, startPos.wy - 14, (endPos.wx - startPos.wx) + BOARD_PX + 48, BOARD_PX + 28);
+
+        ctx.strokeStyle = isActive ? '#334168' : '#1e293b';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(startPos.wx, rowCenterY);
+        ctx.lineTo(endPos.wx + BOARD_PX, rowCenterY);
+        ctx.stroke();
+
+        // Timeline Badge
+        ctx.fillStyle = isActive ? '#172554' : '#1e293b';
+        ctx.strokeStyle = l > 0 ? '#facc15' : (l < 0 ? '#22d3ee' : '#60a5fa');
+        if (!isActive) ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(startPos.wx - 84, rowCenterY - 22, 70, 44);
+        ctx.strokeRect(startPos.wx - 84, rowCenterY - 22, 70, 44);
+
+        ctx.fillStyle = isActive ? '#f8fafc' : '#94a3b8';
+        ctx.font = 'bold 11px "Press Start 2P", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(formatTimeline(l), startPos.wx - 49, rowCenterY - 2);
+
+        ctx.font = '13px "VT323", monospace';
+        ctx.fillStyle = isActive ? '#4ade80' : '#f59e0b';
+        ctx.fillText(isActive ? 'ACTIVE' : 'OPTIONAL', startPos.wx - 49, rowCenterY + 14);
+      }
+
+      // 3. "THE PRESENT" Vertical Beam
+      const present = APP.mv.getPresentInfo();
+      const maxL = Math.max(...sortedL, 0);
+      const minL = Math.min(...sortedL, 0);
+      const presentX = present.col * COL_STRIDE - 12;
+      const beamTop = -maxL * ROW_STRIDE - BOARD_PX / 2 - 58;
+      const beamHeight = (maxL - minL) * ROW_STRIDE + BOARD_PX + 104;
+      const readyToCommit = canSubmitCurrentTurn();
+
+      ctx.fillStyle = readyToCommit
+        ? 'rgba(74, 222, 128, 0.11)'
+        : (present.color === 'w' ? 'rgba(250, 204, 21, 0.09)' : 'rgba(34, 211, 238, 0.09)');
+      ctx.fillRect(presentX, beamTop, BOARD_PX + 24, beamHeight);
+
+      ctx.strokeStyle = readyToCommit ? '#4ade80' : (present.color === 'w' ? '#facc15' : '#22d3ee');
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 6]);
+      ctx.strokeRect(presentX, beamTop, BOARD_PX + 24, beamHeight);
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = readyToCommit ? '#064e3b' : '#172554';
+      ctx.strokeStyle = readyToCommit ? '#4ade80' : (present.color === 'w' ? '#facc15' : '#22d3ee');
+      ctx.lineWidth = 2;
+      ctx.fillRect(presentX + 12, beamTop - 26, BOARD_PX, 22);
+      ctx.strokeRect(presentX + 12, beamTop - 26, BOARD_PX, 22);
+      ctx.fillStyle = readyToCommit ? '#86efac' : '#f8fafc';
+      ctx.font = '9px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`PRESENT T${present.t}-${present.color.toUpperCase()}`, presentX + 12 + BOARD_PX / 2, beamTop - 11);
+
+      // 4. Timeline Branching Pipes (+L exits top upward; -L exits bottom downward)
+      for (const link of APP.mv.branchLinks) {
+        const pBoard = APP.mv.boards.get(link.parentKey);
+        const cBoard = APP.mv.boards.get(link.childKey);
+        if (!pBoard || !cBoard) continue;
+        const pOrig = boardOriginWorld(pBoard.l, pBoard.col);
+        const cOrig = boardOriginWorld(cBoard.l, cBoard.col);
+        const startX = pOrig.wx + BOARD_PX / 2;
+        const startY = link.childL > link.parentL ? pOrig.wy : pOrig.wy + BOARD_PX;
+        const endX = cOrig.wx;
+        const endY = cOrig.wy + BOARD_PX / 2;
+
+        ctx.strokeStyle = link.createdBy === 'w' ? '#facc15' : '#e879f9';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(startX, startY);
+        ctx.lineTo(startX, endY);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(startX - 4, startY - 4, 8, 8);
+      }
+
+      // Group legal destination highlights by board
+      const destByBoard = new Map();
+      if (APP.selected) {
+        for (const m of APP.selected.moves) {
+          if (!destByBoard.has(m.to.key)) destByBoard.set(m.to.key, []);
+          destByBoard.get(m.to.key).push(m);
+        }
+      }
+
+      // 5. Render All 8x8 Chessboards
+      const humanActive = isHumanTurn();
+      for (const board of APP.mv.boards.values()) {
+        const { wx, wy } = boardOriginWorld(board.l, board.col);
+        const isActiveL = APP.mv.isTimelineActive(board.l);
+        const isCurrentActorPlayable = board.isPlayable && board.color === APP.mv.activePlayer && !APP.gameOver;
+        const boardMoves = destByBoard.get(board.key) || [];
+
+        // Drop shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
+        ctx.fillRect(wx - 4, wy - 4, BOARD_PX + 12, BOARD_PX + 12);
+
+        let borderColor = '#334155';
+        let borderWidth = 3;
+        if (board.isPlayable) {
+          if (board.color === 'w') {
+            borderColor = isCurrentActorPlayable ? '#fde047' : '#94a3b8';
+          } else {
+            borderColor = isCurrentActorPlayable ? '#22d3ee' : '#6b21a8';
+          }
+          borderWidth = isCurrentActorPlayable ? 5 : 3;
+        }
+        if (boardMoves.length > 0 && (!APP.selected || APP.selected.key !== board.key)) {
+          const hasBranch = boardMoves.some(m => m.isBranch);
+          borderColor = hasBranch ? '#e879f9' : '#22d3ee';
+          borderWidth = 5;
+        }
+
+        ctx.fillStyle = '#0b1120';
+        ctx.fillRect(wx - 5, wy - 5, BOARD_PX + 10, BOARD_PX + 10);
+        ctx.strokeStyle = borderColor;
+        ctx.lineWidth = borderWidth;
+        if (board.isPlayable && !isActiveL) ctx.setLineDash([6, 4]);
+        ctx.strokeRect(wx - 4, wy - 4, BOARD_PX + 8, BOARD_PX + 8);
+        ctx.setLineDash([]);
+
+        // Board Top Header
+        ctx.font = '13px "VT323", monospace';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = board.isPlayable
+          ? (board.color === 'w' ? '#fde047' : '#67e8f9')
+          : '#64748b';
+        const stateTag = board.isPlayable
+          ? (isCurrentActorPlayable && humanActive ? '★ PLAY' : 'WAIT')
+          : 'HISTORY';
+        ctx.fillText(`T${board.t}-${board.color.toUpperCase()} [${stateTag}]`, wx, wy - 9);
+
+        // Warp Portal / Parallel Beacon Badge on distant target boards
+        if (boardMoves.length > 0 && (!APP.selected || APP.selected.key !== board.key)) {
+          const hasBranch = boardMoves.some(m => m.isBranch);
+          ctx.fillStyle = hasBranch ? '#701a75' : '#083344';
+          ctx.strokeStyle = hasBranch ? '#f0abfc' : '#67e8f9';
+          ctx.lineWidth = 1.5;
+          ctx.fillRect(wx + BOARD_PX - 70, wy - 21, 70, 15);
+          ctx.strokeRect(wx + BOARD_PX - 70, wy - 21, 70, 15);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '11px "VT323", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(hasBranch ? `WARP (${boardMoves.length})` : `JUMP (${boardMoves.length})`, wx + BOARD_PX - 35, wy - 10);
+        }
+
+        const lightSq = board.isPlayable ? '#94a3b8' : '#516076';
+        const darkSq = board.isPlayable ? '#3b4963' : '#263246';
+
+        // Squares & Pieces (respecting 180° Flip-for-Black when active!)
+        for (let y = 0; y < 8; y++) {
+          for (let x = 0; x < 8; x++) {
+            const { vx, vy } = logicalToVisualSquare(x, y);
+            const sx = wx + vx * SQ_PX;
+            const sy = wy + vy * SQ_PX;
+            ctx.fillStyle = (x + y) % 2 === 0 ? lightSq : darkSq;
+            ctx.fillRect(sx, sy, SQ_PX, SQ_PX);
+
+            if (APP.selected && APP.selected.key === board.key && APP.selected.x === x && APP.selected.y === y) {
+              ctx.fillStyle = 'rgba(250, 204, 21, 0.70)';
+              ctx.fillRect(sx, sy, SQ_PX, SQ_PX);
+            }
+
+            const piece = board.grid[y][x];
+            if (piece) {
+              const sp = SPRITE_CACHE[piece.color + piece.type];
+              if (sp) {
+                // Subtle 1px contrast shadow for crisp readability on every square
+                ctx.fillStyle = 'rgba(2, 6, 23, 0.45)';
+                ctx.fillRect(sx + 3, sy + 16, SQ_PX - 6, 2);
+                ctx.drawImage(sp, sx + 2, sy + 2, SQ_PX - 4, SQ_PX - 4);
+              }
+            }
+          }
+        }
+
+        // Color-Coded Legal Move Highlights (Emerald Spatial, Cyan Parallel, Magenta Time Branch)
+        for (const m of boardMoves) {
+          const { vx, vy } = logicalToVisualSquare(m.to.x, m.to.y);
+          const sx = wx + vx * SQ_PX;
+          const sy = wy + vy * SQ_PX;
+          const highlightColor = m.isSpatial
+            ? '#4ade80'
+            : (m.isBranch ? '#e879f9' : '#22d3ee');
+
+          if (m.captured) {
+            ctx.fillStyle = m.isSpatial
+              ? 'rgba(74, 222, 128, 0.30)'
+              : (m.isBranch ? 'rgba(232, 121, 249, 0.38)' : 'rgba(34, 211, 238, 0.35)');
+            ctx.fillRect(sx, sy, SQ_PX, SQ_PX);
+            ctx.strokeStyle = highlightColor;
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(sx + 1.5, sy + 1.5, SQ_PX - 3, SQ_PX - 3);
+          } else if (m.isBranch) {
+            // Spinning/pulsing 8-Bit Warp Portal ring on time-branch squares
+            const pad = 4.5 - pulse * 1.2;
+            ctx.strokeStyle = '#f0abfc';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(sx + pad, sy + pad, SQ_PX - pad * 2, SQ_PX - pad * 2);
+            ctx.fillStyle = '#e879f9';
+            ctx.fillRect(sx + 8, sy + 8, 4, 4);
+          } else {
+            const pip = 6 + pulse * 1.4;
+            ctx.fillStyle = highlightColor;
+            ctx.fillRect(sx + (SQ_PX - pip) / 2, sy + (SQ_PX - pip) / 2, pip, pip);
+            ctx.strokeStyle = '#020617';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(sx + (SQ_PX - pip) / 2, sy + (SQ_PX - pip) / 2, pip, pip);
+          }
+        }
+
+        // File & Rank Labels (automatically rotated when Flip-for-Black is active!)
+        if (APP.zoom >= 0.82) {
+          ctx.font = '9px "VT323", monospace';
+          ctx.fillStyle = '#090d16';
+          ctx.textAlign = 'left';
+          for (let vy = 0; vy < 8; vy++) {
+            const ly = flipped ? 7 - vy : vy;
+            ctx.fillText(String(8 - ly), wx + 1, wy + vy * SQ_PX + 7);
+          }
+          ctx.textAlign = 'right';
+          for (let vx = 0; vx < 8; vx++) {
+            const lx = flipped ? 7 - vx : vx;
+            ctx.fillText('abcdefgh'[lx], wx + (vx + 1) * SQ_PX - 1, wy + BOARD_PX - 1);
+          }
+        }
+      }
+
+      // 6. Staged & Committed Move Arrows
+      if (APP.showArrows) {
+        for (const arr of APP.mv.moveArrows) {
+          const fb = APP.mv.boards.get(arr.fromKey);
+          const tb = APP.mv.boards.get(arr.toKey);
+          if (!fb || !tb) continue;
+          const p1 = squareCenterWorld(fb, arr.fromX, arr.fromY);
+          const p2 = squareCenterWorld(tb, arr.toX, arr.toY);
+          const col =
+            arr.kind === 'branch' ? (arr.staged ? '#f0abfc' : 'rgba(232, 121, 249, 0.55)') :
+            arr.kind === 'parallel' ? (arr.staged ? '#67e8f9' : 'rgba(34, 211, 238, 0.55)') :
+            (arr.staged ? '#4ade80' : 'rgba(74, 222, 128, 0.36)');
+          if (arr.kind !== 'spatial' || arr.staged) {
+            drawPixelArrow(p1.cx, p1.cy, p2.cx, p2.cy, col, arr.staged ? 3.2 : 2.2, false, arr.kind !== 'spatial');
+          }
+        }
+      }
+
+      // 7. Live Hovered 4D Move Preview Bezier Arrow
+      if (APP.hoveredMove && !APP.hoveredMove.isSpatial) {
+        const fb = APP.mv.boards.get(APP.hoveredMove.from.key);
+        const tb = APP.mv.boards.get(APP.hoveredMove.to.key);
+        if (fb && tb) {
+          const p1 = squareCenterWorld(fb, APP.hoveredMove.from.x, APP.hoveredMove.from.y);
+          const p2 = squareCenterWorld(tb, APP.hoveredMove.to.x, APP.hoveredMove.to.y);
+          drawPixelArrow(
+            p1.cx, p1.cy, p2.cx, p2.cy,
+            APP.hoveredMove.isBranch ? '#f0abfc' : '#67e8f9',
+            3.6, true, true
+          );
+        }
+      }
+
+      // 8. Pulsing Crimson 8-Bit Check & Past-King Threat Lasers
+      const activeThreats = APP.postViolations.length > 0 ? APP.postViolations : APP.currentThreats;
+      for (const th of activeThreats) {
+        const fb = APP.mv.boards.get(th.fromKey);
+        const tb = APP.mv.boards.get(th.toKey);
+        if (!fb || !tb) continue;
+        const p1 = squareCenterWorld(fb, th.fromX, th.fromY);
+        const p2 = squareCenterWorld(tb, th.toX, th.toY);
+
+        const { wx, wy } = boardOriginWorld(tb.l, tb.col);
+        const { vx, vy } = logicalToVisualSquare(th.toX, th.toY);
+        ctx.strokeStyle = '#ff1e56';
+        ctx.lineWidth = 3 + pulse * 2;
+        ctx.strokeRect(wx + vx * SQ_PX, wy + vy * SQ_PX, SQ_PX, SQ_PX);
+
+        drawPixelArrow(p1.cx, p1.cy, p2.cx, p2.cy, '#fb7185', 3.5 + pulse, true, true);
+      }
+
+      ctx.restore();
+      requestAnimationFrame(renderMultiverse);
+    }
+
+    /* ============================================================================
+     * 10. TURN VALIDATION, SMART AUTO-SUBMIT, TOASTS & DUAL UNDO
+     * ============================================================================ */
+
+    function canSubmitCurrentTurn() {
+      if (!APP.mv || APP.gameOver) return false;
+      if (APP.stagedHistory.length === 0) return false;
+      if (!APP.mv.hasPresentShifted()) return false;
+      return getPostSubmitViolations(APP.mv).length === 0;
+    }
+
+    function showTurnHandoffToast(nextColor, present) {
+      const toast = document.getElementById('turnHandoffToast');
+      const kCanvas = document.getElementById('toastKingSprite');
+      const kCtx = kCanvas.getContext('2d');
+      kCtx.clearRect(0, 0, 16, 16);
+      kCtx.imageSmoothingEnabled = false;
+      kCtx.drawImage(SPRITE_CACHE[nextColor + 'K'], 0, 0);
+
+      const titleEl = document.getElementById('toastTitle');
+      const subEl = document.getElementById('toastSubtitle');
+
+      if (APP.mode === '2p') {
+        titleEl.textContent = nextColor === 'w' ? "P1: WHITE'S TURN" : "P2: BLACK'S TURN";
+      } else {
+        titleEl.textContent = nextColor === 'w' ? "WHITE'S TURN" : "BLACK'S TURN";
+      }
+      titleEl.className = nextColor === 'w'
+        ? 'font-pixel text-[10px] sm:text-xs text-amber-300'
+        : 'font-pixel text-[10px] sm:text-xs text-cyan-300';
+      toast.className = `pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-30 retro-panel px-4 py-2 border-2 handoff-toast-anim ${
+        nextColor === 'w' ? 'border-amber-400' : 'border-cyan-400'
+      }`;
+      subEl.textContent = `Present at T${present.t}-${present.color.toUpperCase()}`;
+
+      toast.classList.remove('hidden');
+      // Restart CSS keyframe cleanly
+      void toast.offsetWidth;
+      toast.classList.add('handoff-toast-anim');
+    }
+
+    function refreshThreatAndHUDState() {
+      if (!APP.mv) return;
+      APP.postViolations = APP.stagedHistory.length > 0 ? getPostSubmitViolations(APP.mv) : [];
+      APP.currentThreats = getCurrentThreats(APP.mv);
+
+      const present = APP.mv.getPresentInfo();
+      const { minActiveL, maxActiveL } = APP.mv.getActiveBounds();
+      const remainingPlayable = APP.mv.getPlayableBoards(APP.mv.activePlayer).length;
+      const isWhite = APP.mv.activePlayer === 'w';
+
+      // Mode & Timeline Bounds Badges
+      const modeBadge = document.getElementById('hudModeBadge');
+      if (APP.mode === '2p') {
+        modeBadge.textContent = '2P PASS & PLAY';
+        modeBadge.className = 'px-1.5 py-0.5 rounded bg-emerald-900/90 border border-emerald-400 text-emerald-200 font-bold';
+      } else if (APP.mode === 'ai') {
+        modeBadge.textContent = `VS AI LV.${APP.aiLevel}`;
+        modeBadge.className = 'px-1.5 py-0.5 rounded bg-indigo-900/90 border border-indigo-400 text-indigo-200 font-bold';
+      } else if (APP.mode === 'lesson') {
+        modeBadge.textContent = `LESSON ${APP.lessonIndex + 1}/3`;
+        modeBadge.className = 'px-1.5 py-0.5 rounded bg-amber-900/90 border border-amber-400 text-amber-200 font-bold';
+      } else {
+        modeBadge.textContent = `PUZZLE #${APP.puzzleIndex + 1}`;
+        modeBadge.className = 'px-1.5 py-0.5 rounded bg-fuchsia-900/90 border border-fuchsia-400 text-fuchsia-200 font-bold';
+      }
+
+      document.getElementById('hudBoundsText').textContent =
+        `ACTIVE: [${formatTimeline(minActiveL)}..${formatTimeline(maxActiveL)}]`;
+      document.getElementById('hudPlayableCount').textContent =
+        `PLAYABLE: ${remainingPlayable}`;
+
+      // Prominent Center Turn Banner (Color-coded P1 White vs P2 Black)
+      const bannerBox = document.getElementById('turnBannerBox');
+      const swatch = document.getElementById('turnSwatch');
+      const bannerText = document.getElementById('hudTurnBannerText');
+
+      if (isWhite) {
+        bannerBox.className = 'flex items-center gap-2 sm:gap-3 px-3 py-1.5 rounded-lg border-2 bg-amber-950/75 border-amber-400 transition-colors duration-200';
+        swatch.className = 'w-3.5 h-3.5 rounded-xs bg-amber-100 border-2 border-amber-500 inline-block shrink-0';
+        bannerText.className = 'font-pixel text-[9px] sm:text-[11px] text-amber-200 tracking-wide';
+        bannerText.textContent = APP.mode === '2p' ? 'P1: WHITE TO MOVE' : "WHITE'S TURN";
+      } else {
+        bannerBox.className = 'flex items-center gap-2 sm:gap-3 px-3 py-1.5 rounded-lg border-2 bg-cyan-950/80 border-cyan-400 transition-colors duration-200';
+        swatch.className = 'w-3.5 h-3.5 rounded-xs bg-indigo-950 border-2 border-cyan-400 inline-block shrink-0';
+        bannerText.className = 'font-pixel text-[9px] sm:text-[11px] text-cyan-200 tracking-wide';
+        bannerText.textContent = APP.mode === '2p' ? 'P2: BLACK TO MOVE' : (APP.mode === 'ai' && APP.aiColor === 'b' ? 'AI: BLACK THINKING' : "BLACK'S TURN");
+      }
+
+      document.getElementById('hudPresentText').textContent = `T${present.t}-${present.color.toUpperCase()}`;
+
+      // Dual Undo & Submit Buttons
+      const stagedCount = APP.stagedHistory.length;
+      document.getElementById('stagedCountBadge').textContent = `STAGED: ${stagedCount}`;
+      document.getElementById('btnUndoStaged').disabled = stagedCount === 0 || APP.aiBusy || APP.autoSubmitScheduled;
+      document.getElementById('btnResetStaged').disabled = stagedCount === 0 || APP.aiBusy || APP.autoSubmitScheduled;
+      document.getElementById('btnUndoTurn').disabled = APP.turnHistory.length === 0;
+
+      const legalSubmit = canSubmitCurrentTurn();
+      const submitBtn = document.getElementById('btnSubmitTurn');
+      const statusBadge = document.getElementById('statusBadge');
+      const statusMsg = document.getElementById('statusMessage');
+
+      submitBtn.classList.remove('btn-submit-ready');
+
+      if (APP.gameOver) {
+        submitBtn.disabled = true;
+        return;
+      }
+
+      const actorLabel = APP.mode === '2p'
+        ? (isWhite ? 'P1 White' : 'P2 Black')
+        : (isWhite ? 'White' : 'Black');
+
+      if (APP.postViolations.length > 0) {
+        submitBtn.disabled = true;
+        statusBadge.className = 'px-2 py-0.5 rounded font-pixel text-[8px] sm:text-[9px] bg-rose-950 text-rose-300 border border-rose-400 shrink-0';
+        statusBadge.textContent = 'ILLEGAL CHECK!';
+        const past = APP.postViolations.some(v => v.isPastKing);
+        statusMsg.textContent = past
+          ? `Blocked: ${actorLabel}'s PAST KING is capturable across time (see crimson laser)! Click UNDO STAGED [Z].`
+          : `Blocked: ${actorLabel}'s King is left in check (see crimson laser)! Click UNDO STAGED [Z].`;
+      } else if (legalSubmit) {
+        submitBtn.disabled = APP.aiBusy || APP.autoSubmitScheduled;
+        submitBtn.classList.add('btn-submit-ready');
+        statusBadge.className = 'px-2 py-0.5 rounded font-pixel text-[8px] sm:text-[9px] bg-emerald-950 text-emerald-300 border border-emerald-400 shrink-0';
+        statusBadge.textContent = 'READY TO SUBMIT';
+        statusMsg.textContent = remainingPlayable > 0
+          ? `Present shifted! Press SUBMIT TURN [Space]—or play optional moves on ${remainingPlayable} remaining board(s).`
+          : 'Present shifted! Press SUBMIT TURN [Space] to hand off the turn.';
+      } else if (APP.currentThreats.length > 0) {
+        submitBtn.disabled = true;
+        statusBadge.className = 'px-2 py-0.5 rounded font-pixel text-[8px] sm:text-[9px] bg-rose-950 text-rose-300 border border-rose-400 shrink-0';
+        statusBadge.textContent = 'IN CHECK!';
+        const past = APP.currentThreats.some(v => v.isPastKing);
+        statusMsg.textContent = past
+          ? `${actorLabel}'s Past King is under 4D attack! Capture attacker, block ray, or rewind The Present!`
+          : `${actorLabel} is in check! Protect your King and shift The Present from T${present.t}-${present.color.toUpperCase()}.`;
+      } else {
+        submitBtn.disabled = true;
+        statusBadge.className = isWhite
+          ? 'px-2 py-0.5 rounded font-pixel text-[8px] sm:text-[9px] bg-amber-950 text-amber-300 border border-amber-400 shrink-0'
+          : 'px-2 py-0.5 rounded font-pixel text-[8px] sm:text-[9px] bg-cyan-950 text-cyan-300 border border-cyan-400 shrink-0';
+        statusBadge.textContent = isWhite ? 'WHITE MOVE' : 'BLACK MOVE';
+        statusMsg.textContent = `${actorLabel}: Select a piece on a playable board at T${present.t}-${present.color.toUpperCase()} (${remainingPlayable} playable).`;
+      }
+    }
+
+    function updateSelectionOverlay() {
+      const card = document.getElementById('selectionCard');
+      const jumpWrap = document.getElementById('jumpTargetsContainer');
+      const jumpList = document.getElementById('jumpTargetsList');
+
+      if (!APP.selected || !APP.mv) {
+        card.classList.add('hidden');
+        APP.hoveredMove = null;
+        return;
+      }
+
+      const b = APP.mv.boards.get(APP.selected.key);
+      const p = b ? b.grid[APP.selected.y][APP.selected.x] : null;
+      if (!b || !p) {
+        APP.selected = null;
+        card.classList.add('hidden');
+        return;
+      }
+
+      card.classList.remove('hidden');
+      const spCanvas = document.getElementById('selectedSpriteCanvas');
+      const sCtx = spCanvas.getContext('2d');
+      sCtx.clearRect(0, 0, 16, 16);
+      sCtx.imageSmoothingEnabled = false;
+      sCtx.drawImage(SPRITE_CACHE[p.color + p.type], 0, 0);
+
+      const pTitle = document.getElementById('selectedPieceTitle');
+      pTitle.textContent = `${p.color === 'w' ? 'WHITE' : 'BLACK'} ${PIECE_NAMES[p.type]}`;
+      pTitle.className = p.color === 'w'
+        ? 'font-pixel text-[9px] text-amber-300'
+        : 'font-pixel text-[9px] text-cyan-300';
+
+      document.getElementById('selectedPieceCoords').textContent =
+        `${formatTimeline(b.l)} • T${b.t}-${b.color.toUpperCase()} • ${squareName(APP.selected.x, APP.selected.y)}`;
+
+      const spatialCnt = APP.selected.moves.filter(m => m.isSpatial).length;
+      const parallelCnt = APP.selected.moves.filter(m => m.isParallel).length;
+      const branchCnt = APP.selected.moves.filter(m => m.isBranch).length;
+      document.getElementById('selectedMoveSummary').textContent =
+        `Spatial: ${spatialCnt} | Parallel: ${parallelCnt} | Time: ${branchCnt}`;
+
+      const jumpMoves = APP.selected.moves.filter(m => !m.isSpatial);
+      jumpList.innerHTML = '';
+      if (jumpMoves.length > 0) {
+        jumpWrap.classList.remove('hidden');
+        jumpMoves.forEach(jm => {
+          const btn = document.createElement('button');
+          const tag = jm.isBranch ? 'BRANCH' : 'PARALLEL';
+          const cap = jm.captured ? `x${jm.captured}` : '';
+          btn.className = jm.isBranch
+            ? 'px-1.5 py-0.5 rounded text-xs bg-fuchsia-950 hover:bg-fuchsia-800 text-fuchsia-200 border border-fuchsia-500 cursor-pointer'
+            : 'px-1.5 py-0.5 rounded text-xs bg-cyan-950 hover:bg-cyan-800 text-cyan-200 border border-cyan-500 cursor-pointer';
+          btn.textContent = `${formatTimeline(jm.to.l)} T${jm.to.t}-${jm.to.color.toUpperCase()} ${squareName(jm.to.x, jm.to.y)}${cap} [${tag}]`;
+          btn.onmouseenter = () => { APP.hoveredMove = jm; };
+          btn.onmouseleave = () => { APP.hoveredMove = null; };
+          btn.onclick = () => {
+            if (!isHumanTurn()) return;
+            APP.hoveredMove = null;
+            handleMoveChoice(jm);
+          };
+          jumpList.appendChild(btn);
+        });
+      } else {
+        jumpWrap.classList.add('hidden');
+      }
+    }
+
+    function selectSquareOnBoard(board, x, y) {
+      if (!isHumanTurn()) return;
+
+      // 1. If a piece is currently selected, check if clicked square is one of its legal destinations
+      if (APP.selected) {
+        const chosen = APP.selected.moves.find(
+          m => m.to.key === board.key && m.to.x === x && m.to.y === y
+        );
+        if (chosen) {
+          handleMoveChoice(chosen);
+          return;
+        }
+      }
+
+      // 2. Symmetric piece selection for BOTH White ('w') and Black ('b') on playable boards of activePlayer
+      if (board.isPlayable && board.color === APP.mv.activePlayer) {
+        const p = board.grid[y][x];
+        if (p && p.color === APP.mv.activePlayer) {
+          if (APP.selected && APP.selected.key === board.key && APP.selected.x === x && APP.selected.y === y) {
+            APP.selected = null;
+          } else {
+            const moves = generatePieceMovesFromBoard(APP.mv, board, x, y);
+            APP.selected = {
+              l: board.l,
+              t: board.t,
+              color: board.color,
+              x,
+              y,
+              key: board.key,
+              moves
+            };
+            SFX.play('select');
+          }
+          updateSelectionOverlay();
+          return;
+        }
+      }
+
+      APP.selected = null;
+      updateSelectionOverlay();
+    }
+
+    function openPromotionPicker(move) {
+      APP.pendingPromoMove = move;
+      const modal = document.getElementById('promotionModal');
+      const header = document.getElementById('promotionHeader');
+      header.textContent = `PROMOTE ${move.color === 'w' ? 'WHITE' : 'BLACK'} PAWN`;
+      header.className = move.color === 'w'
+        ? 'font-pixel text-xs text-amber-300 mb-3'
+        : 'font-pixel text-xs text-cyan-300 mb-3';
+
+      const choices = document.getElementById('promotionChoices');
+      choices.innerHTML = '';
+      ['Q', 'R', 'B', 'N'].forEach(type => {
+        const btn = document.createElement('button');
+        btn.className = 'retro-btn bg-slate-800 hover:bg-indigo-900 border-amber-400 p-2 flex flex-col items-center gap-1';
+        const c = document.createElement('canvas');
+        c.width = 16; c.height = 16;
+        c.className = 'w-10 h-10 pixelated';
+        const cCtx = c.getContext('2d');
+        cCtx.imageSmoothingEnabled = false;
+        cCtx.drawImage(SPRITE_CACHE[move.color + type], 0, 0);
+        const lbl = document.createElement('span');
+        lbl.className = 'font-pixel text-[8px] text-slate-200';
+        lbl.textContent = PIECE_NAMES[type];
+        btn.appendChild(c);
+        btn.appendChild(lbl);
+        btn.onclick = () => {
+          modal.classList.add('hidden');
+          const finalized = { ...APP.pendingPromoMove, promotion: type, needsPromo: false };
+          APP.pendingPromoMove = null;
+          executeStagedMove(finalized);
+        };
+        choices.appendChild(btn);
+      });
+      modal.classList.remove('hidden');
+    }
+
+    function handleMoveChoice(move) {
+      if (move.needsPromo) {
+        openPromotionPicker(move);
+        return;
+      }
+      executeStagedMove(move);
+    }
+
+    function executeStagedMove(move) {
+      APP.stagedHistory.push(APP.mv.clone());
+      applyMoveToMultiverse(APP.mv, move, true);
+      APP.selected = null;
+      APP.hoveredMove = null;
+      updateSelectionOverlay();
+
+      if (move.isBranch) SFX.play('branch');
+      else if (move.isParallel) SFX.play('jump');
+      else if (move.captured) SFX.play('capture');
+      else SFX.play('move');
+
+      refreshThreatAndHUDState();
+
+      if (APP.postViolations.length > 0) {
+        SFX.play('check');
+        return;
+      }
+
+      // Smart Auto-Submit check:
+      // If Auto-Submit is ON, human turn is legal to submit, AND 0 playable boards remain for activePlayer,
+      // smoothly commit after 160ms!
+      const remainingPlayable = APP.mv.getPlayableBoards(APP.mv.activePlayer).length;
+      if (APP.autoSubmit && canSubmitCurrentTurn() && remainingPlayable === 0) {
+        APP.autoSubmitScheduled = true;
+        refreshThreatAndHUDState();
+        scheduleTimer(() => {
+          APP.autoSubmitScheduled = false;
+          commitSubmitTurn();
+        }, 160);
+      }
+    }
+
+    function undoStagedMove() {
+      if (APP.stagedHistory.length === 0) return;
+      clearAllTimers();
+      APP.mv = APP.stagedHistory.pop();
+      APP.selected = null;
+      APP.hoveredMove = null;
+      updateSelectionOverlay();
+      SFX.play('undo');
+      refreshThreatAndHUDState();
+    }
+
+    function resetTurnStaging() {
+      if (APP.stagedHistory.length === 0) return;
+      clearAllTimers();
+      APP.mv = APP.turnStartMv.clone();
+      APP.stagedHistory = [];
+      APP.selected = null;
+      APP.hoveredMove = null;
+      updateSelectionOverlay();
+      SFX.play('undo');
+      refreshThreatAndHUDState();
+    }
+
+    function undoPreviousCommittedTurn() {
+      if (APP.turnHistory.length === 0) return;
+      clearAllTimers();
+      APP.gameOver = false;
+      document.getElementById('gameOverModal').classList.add('hidden');
+
+      if (APP.mode === 'ai') {
+        // Pop back to the last turn snapshot belonging to the human player
+        const humanColor = APP.aiColor === 'w' ? 'b' : 'w';
+        let restored = APP.turnHistory.pop();
+        while (restored && restored.activePlayer !== humanColor && APP.turnHistory.length > 0) {
+          restored = APP.turnHistory.pop();
+        }
+        if (restored) {
+          APP.mv = restored.clone();
+          APP.turnStartMv = restored.clone();
+        }
+      } else {
+        const restored = APP.turnHistory.pop();
+        APP.mv = restored.clone();
+        APP.turnStartMv = restored.clone();
+      }
+
+      APP.stagedHistory = [];
+      APP.selected = null;
+      APP.hoveredMove = null;
+      updateSelectionOverlay();
+      SFX.play('undo');
+      refreshThreatAndHUDState();
+      focusCameraOnPresent(false, false);
+    }
+
+    function showGameOver(badgeText, titleText, descText, hasNextScenario = false) {
+      APP.gameOver = true;
+      document.getElementById('gameOverBadge').textContent = badgeText;
+      document.getElementById('gameOverTitle').textContent = titleText;
+      document.getElementById('gameOverDesc').textContent = descText;
+      const nextBtn = document.getElementById('btnNextScenario');
+      if (hasNextScenario) nextBtn.classList.remove('hidden');
+      else nextBtn.classList.add('hidden');
+      document.getElementById('gameOverModal').classList.remove('hidden');
+      refreshThreatAndHUDState();
+    }
+
+    function commitSubmitTurn() {
+      if (!canSubmitCurrentTurn()) {
+        SFX.play('error');
+        refreshThreatAndHUDState();
+        return;
+      }
+
+      const preCommitSnapshot = APP.turnStartMv.clone();
+      APP.turnHistory.push(preCommitSnapshot);
+      if (APP.turnHistory.length > 60) APP.turnHistory.shift();
+
+      APP.mv.moveArrows.forEach(a => { a.staged = false; });
+      if (APP.mv.moveArrows.length > 10) {
+        APP.mv.moveArrows = APP.mv.moveArrows.slice(-10);
+      }
+
+      // Switch active player ('w' <-> 'b')
+      APP.mv.activePlayer = APP.mv.activePlayer === 'w' ? 'b' : 'w';
+      APP.turnStartMv = APP.mv.clone();
+      APP.stagedHistory = [];
+      APP.selected = null;
+      APP.hoveredMove = null;
+      updateSelectionOverlay();
+      SFX.play('submit');
+
+      // Check Guided Lesson completion first
+      if (APP.mode === 'lesson') {
+        const lesson = GUIDED_LESSONS[APP.lessonIndex];
+        if (lesson && lesson.checkSuccess(preCommitSnapshot, APP.mv)) {
+          SFX.play('win');
+          const hasNext = APP.lessonIndex < GUIDED_LESSONS.length - 1;
+          showGameOver(
+            `LESSON ${APP.lessonIndex + 1} COMPLETE!`,
+            hasNext ? 'GREAT 4D MOVE!' : 'TUTORIAL GRADUATED!',
+            hasNext
+              ? 'You nailed this multiverse mechanic! Ready for the next guided lesson?'
+              : 'You mastered spatial moves, timeline branching, and past-King chrono snipes! Ready for 2P Pass & Play or Puzzles!',
+            hasNext
+          );
+          return;
+        } else {
+          // Restore lesson start so user can try the guided goal cleanly
+          APP.turnHistory.pop();
+          APP.mv = preCommitSnapshot.clone();
+          APP.turnStartMv = APP.mv.clone();
+          refreshThreatAndHUDState();
+          document.getElementById('statusBadge').textContent = 'TRY LESSON GOAL';
+          document.getElementById('statusMessage').textContent = 'Legal move, but try completing the specific lesson objective above (or click SHOW HINT)!';
+          return;
+        }
+      }
+
+      refreshThreatAndHUDState();
+
+      // Run Multiverse Checkmate / Stalemate Solver for BOTH White and Black
+      const hasLegal = hasAnyLegalMoveset(APP.mv);
+      if (!hasLegal) {
+        const inCheck = APP.currentThreats.length > 0;
+        const winnerColor = APP.mv.activePlayer === 'w' ? 'b' : 'w';
+        const winnerLabel = APP.mode === '2p'
+          ? (winnerColor === 'w' ? 'P1 WHITE' : 'P2 BLACK')
+          : (winnerColor === 'w' ? 'WHITE' : 'BLACK');
+        SFX.play('win');
+
+        if (APP.mode === 'puzzle') {
+          showGameOver(
+            'PUZZLE SOLVED!',
+            '5D CHECKMATE DELIVERED!',
+            'Spot-on 4D calculation! Black has zero legal movesets across the entire multiverse.',
+            APP.puzzleIndex < PUZZLES.length - 1
+          );
+        } else if (inCheck) {
+          showGameOver(
+            '5D MULTIVERSE CHECKMATE',
+            `${winnerLabel} WINS!`,
+            `${APP.mv.activePlayer === 'w' ? 'White' : 'Black'} has zero legal movesets that protect all past and present Kings.`
+          );
+        } else {
+          showGameOver(
+            'MULTIVERSE STALEMATE',
+            'DRAW BY STALEMATE',
+            'Zero legal movesets remain, and no past or present Kings are currently threatened.'
+          );
+        }
+        return;
+      }
+
+      // In Mate-in-1 Puzzle mode, if Black still had a legal defense, revert cleanly with feedback
+      if (APP.mode === 'puzzle' && APP.mv.activePlayer === 'b') {
+        SFX.play('error');
+        APP.turnHistory.pop();
+        APP.mv = preCommitSnapshot.clone();
+        APP.turnStartMv = APP.mv.clone();
+        refreshThreatAndHUDState();
+        const statusBadge = document.getElementById('statusBadge');
+        statusBadge.className = 'px-2 py-0.5 rounded font-pixel text-[8px] sm:text-[9px] bg-amber-950 text-amber-300 border border-amber-400 shrink-0';
+        statusBadge.textContent = 'NOT MATE YET!';
+        document.getElementById('statusMessage').textContent = 'Black survived with a legal defense! Try a sharper 4D vector (or click SHOW HINT).';
+        return;
+      }
+
+      if (APP.currentThreats.length > 0) {
+        SFX.play('check');
+      }
+
+      const present = APP.mv.getPresentInfo();
+      showTurnHandoffToast(APP.mv.activePlayer, present);
+      focusCameraOnPresent(false, false);
+
+      // Strictly trigger AI ONLY when mode === 'ai' and activePlayer === aiColor!
+      if (APP.mode === 'ai' && APP.mv.activePlayer === APP.aiColor) {
+        runAITurn();
+      }
+    }
+
+    function runAITurn() {
+      if (APP.mode !== 'ai' || APP.mv.activePlayer !== APP.aiColor || APP.gameOver) return;
+      APP.aiBusy = true;
+      refreshThreatAndHUDState();
+
+      const overlay = document.getElementById('aiThinkingOverlay');
+      const tierNames = ['NOVICE', 'APPRENTICE', 'TACTICIAN', 'CHRONOMANCER', 'OVERLORD'];
+      document.getElementById('aiThinkingLabel').textContent =
+        `LV.${APP.aiLevel} ${tierNames[APP.aiLevel - 1]} COMPUTING...`;
+      overlay.classList.remove('hidden');
+
+      scheduleTimer(() => {
+        if (APP.mode !== 'ai' || APP.gameOver) return;
+        const aiMoves = computeAIMoveset(APP.mv, APP.aiLevel);
+        if (!aiMoves || aiMoves.length === 0) {
+          overlay.classList.add('hidden');
+          APP.aiBusy = false;
+          SFX.play('win');
+          const humanWinner = APP.aiColor === 'w' ? 'BLACK' : 'WHITE';
+          showGameOver(
+            '5D MULTIVERSE CHECKMATE',
+            `${humanWinner} DEFEATS THE AI!`,
+            `Chrono-AI Lv.${APP.aiLevel} has zero legal movesets across the multiverse!`
+          );
+          return;
+        }
+
+        let idx = 0;
+        function playNextAIMove() {
+          if (APP.mode !== 'ai' || APP.gameOver) return;
+          if (idx < aiMoves.length) {
+            const m = aiMoves[idx++];
+            APP.stagedHistory.push(APP.mv.clone());
+            applyMoveToMultiverse(APP.mv, m, true);
+            if (m.isBranch) SFX.play('branch');
+            else if (m.isParallel) SFX.play('jump');
+            else if (m.captured) SFX.play('capture');
+            else SFX.play('move');
+            refreshThreatAndHUDState();
+            scheduleTimer(playNextAIMove, 340);
+          } else {
+            overlay.classList.add('hidden');
+            APP.aiBusy = false;
+            commitSubmitTurn();
+          }
+        }
+        playNextAIMove();
+      }, 260);
+    }
+
+    /* ============================================================================
+     * 11. GAME INITIALIZERS (2P DEFAULT, VS AI, LESSONS, PUZZLES)
+     * ============================================================================ */
+
+    function start2PMatch(playSound = true) {
+      clearAllTimers();
+      APP.mode = '2p';
+      APP.gameOver = false;
+      APP.selected = null;
+      APP.hoveredMove = null;
+      APP.pendingPromoMove = null;
+      APP.turnHistory = [];
+      APP.stagedHistory = [];
+      APP.mv = Multiverse.createStandard();
+      APP.turnStartMv = APP.mv.clone();
+
+      document.getElementById('scenarioBanner').classList.add('hidden');
+      document.getElementById('menuModal').classList.add('hidden');
+      document.getElementById('tutorialModal').classList.add('hidden');
+      document.getElementById('promotionModal').classList.add('hidden');
+      document.getElementById('gameOverModal').classList.add('hidden');
+
+      updateSelectionOverlay();
+      refreshThreatAndHUDState();
+      setCameraImmediate(BOARD_PX / 2, 0, 1.28);
+      if (playSound) SFX.play('submit');
+    }
+
+    function startAIMatch(aiLevel = 2) {
+      clearAllTimers();
+      APP.mode = 'ai';
+      APP.aiLevel = aiLevel;
+      APP.gameOver = false;
+      APP.selected = null;
+      APP.hoveredMove = null;
+      APP.pendingPromoMove = null;
+      APP.turnHistory = [];
+      APP.stagedHistory = [];
+      APP.mv = Multiverse.createStandard();
+      APP.turnStartMv = APP.mv.clone();
+
+      document.getElementById('scenarioBanner').classList.add('hidden');
+      document.getElementById('menuModal').classList.add('hidden');
+      document.getElementById('tutorialModal').classList.add('hidden');
+      document.getElementById('promotionModal').classList.add('hidden');
+      document.getElementById('gameOverModal').classList.add('hidden');
+
+      updateSelectionOverlay();
+      refreshThreatAndHUDState();
+      setCameraImmediate(BOARD_PX / 2, 0, 1.28);
+      SFX.play('submit');
+
+      if (APP.mv.activePlayer === APP.aiColor) {
+        runAITurn();
+      }
+    }
+
+    function startPuzzle(index) {
+      clearAllTimers();
+      APP.mode = 'puzzle';
+      APP.puzzleIndex = index;
+      APP.gameOver = false;
+      APP.selected = null;
+      APP.hoveredMove = null;
+      APP.pendingPromoMove = null;
+      APP.turnHistory = [];
+      APP.stagedHistory = [];
+
+      const puz = PUZZLES[index];
+      APP.mv = puz.build();
+      APP.turnStartMv = APP.mv.clone();
+
+      document.getElementById('scenarioTitle').textContent = puz.title;
+      document.getElementById('scenarioGoal').textContent = puz.goal;
+      const hintEl = document.getElementById('scenarioHintText');
+      hintEl.textContent = `HINT: ${puz.hint}`;
+      hintEl.classList.add('hidden');
+      document.getElementById('scenarioBanner').classList.remove('hidden');
+
+      document.getElementById('menuModal').classList.add('hidden');
+      document.getElementById('tutorialModal').classList.add('hidden');
+      document.getElementById('gameOverModal').classList.add('hidden');
+
+      updateSelectionOverlay();
+      refreshThreatAndHUDState();
+      fitEntireMultiverse(true);
+    }
+
+    function startGuidedLesson(index) {
+      clearAllTimers();
+      APP.mode = 'lesson';
+      APP.lessonIndex = index;
+      APP.gameOver = false;
+      APP.selected = null;
+      APP.hoveredMove = null;
+      APP.pendingPromoMove = null;
+      APP.turnHistory = [];
+      APP.stagedHistory = [];
+
+      const les = GUIDED_LESSONS[index];
+      APP.mv = les.build();
+      APP.turnStartMv = APP.mv.clone();
+
+      document.getElementById('scenarioTitle').textContent = les.title;
+      document.getElementById('scenarioGoal').textContent = les.goal;
+      const hintEl = document.getElementById('scenarioHintText');
+      hintEl.textContent = `HINT: ${les.hint}`;
+      hintEl.classList.add('hidden');
+      document.getElementById('scenarioBanner').classList.remove('hidden');
+
+      document.getElementById('menuModal').classList.add('hidden');
+      document.getElementById('tutorialModal').classList.add('hidden');
+      document.getElementById('gameOverModal').classList.add('hidden');
+
+      updateSelectionOverlay();
+      refreshThreatAndHUDState();
+      fitEntireMultiverse(true);
+    }
+
+    /* ============================================================================
+     * 12. POINTER, TOUCH, ROTATED HIT-TESTING & KEYBOARD CONTROLS
+     * ============================================================================ */
+
+    function findSquareAtScreenPos(clientX, clientY) {
+      if (!APP.mv) return null;
+      const rect = canvas.getBoundingClientRect();
+      const sx = clientX - rect.left;
+      const sy = clientY - rect.top;
+      const { wx, wy } = screenToWorld(sx, sy);
+
+      for (const board of APP.mv.boards.values()) {
+        const orig = boardOriginWorld(board.l, board.col);
+        if (wx >= orig.wx && wx < orig.wx + BOARD_PX && wy >= orig.wy && wy < orig.wy + BOARD_PX) {
+          const vx = Math.floor((wx - orig.wx) / SQ_PX);
+          const vy = Math.floor((wy - orig.wy) / SQ_PX);
+          const { x, y } = visualToLogicalSquare(vx, vy);
+          return { board, x, y };
+        }
+      }
+      return null;
+    }
+
+    canvas.addEventListener('mousedown', e => {
+      if (e.button !== 0) return;
+      APP.isDragging = true;
+      APP.dragMoved = false;
+      APP.dragStartX = e.clientX;
+      APP.dragStartY = e.clientY;
+      APP.camStartX = APP.camX;
+      APP.camStartY = APP.camY;
+    });
+
+    window.addEventListener('mousemove', e => {
+      if (APP.isDragging) {
+        const dx = e.clientX - APP.dragStartX;
+        const dy = e.clientY - APP.dragStartY;
+        if (Math.hypot(dx, dy) > 5) APP.dragMoved = true;
+        APP.camX = APP.targetCamX = APP.camStartX - dx / APP.zoom;
+        APP.camY = APP.targetCamY = APP.camStartY - dy / APP.zoom;
+        return;
+      }
+
+      if (APP.selected && e.target === canvas) {
+        const hit = findSquareAtScreenPos(e.clientX, e.clientY);
+        if (hit) {
+          APP.hoveredMove = APP.selected.moves.find(
+            m => m.to.key === hit.board.key && m.to.x === hit.x && m.to.y === hit.y
+          ) || null;
+        } else {
+          APP.hoveredMove = null;
+        }
+      }
+    });
+
+    window.addEventListener('mouseup', e => {
+      if (!APP.isDragging) return;
+      const wasClick = !APP.dragMoved && e.target === canvas;
+      APP.isDragging = false;
+      if (wasClick && e.button === 0) {
+        const hit = findSquareAtScreenPos(e.clientX, e.clientY);
+        if (hit) {
+          selectSquareOnBoard(hit.board, hit.x, hit.y);
+        } else {
+          APP.selected = null;
+          updateSelectionOverlay();
+        }
+      }
+    });
+
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const before = screenToWorld(sx, sy);
+      const factor = e.deltaY < 0 ? 1.12 : 0.89;
+      APP.zoom = APP.targetZoom = Math.max(0.32, Math.min(2.4, APP.zoom * factor));
+      const after = screenToWorld(sx, sy);
+      APP.camX = APP.targetCamX = APP.camX + (before.wx - after.wx);
+      APP.camY = APP.targetCamY = APP.camY + (before.wy - after.wy);
+    }, { passive: false });
+
+    // Touch Pan, Tap & Pinch-to-Zoom
+    canvas.addEventListener('touchstart', e => {
+      if (e.touches.length === 1) {
+        APP.isDragging = true;
+        APP.dragMoved = false;
+        APP.dragStartX = e.touches[0].clientX;
+        APP.dragStartY = e.touches[0].clientY;
+        APP.camStartX = APP.camX;
+        APP.camStartY = APP.camY;
+      } else if (e.touches.length === 2) {
+        APP.isDragging = false;
+        APP.pinchDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', e => {
+      if (e.touches.length === 1 && APP.isDragging) {
+        const dx = e.touches[0].clientX - APP.dragStartX;
+        const dy = e.touches[0].clientY - APP.dragStartY;
+        if (Math.hypot(dx, dy) > 7) APP.dragMoved = true;
+        APP.camX = APP.targetCamX = APP.camStartX - dx / APP.zoom;
+        APP.camY = APP.targetCamY = APP.camStartY - dy / APP.zoom;
+      } else if (e.touches.length === 2 && APP.pinchDist) {
+        const newDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        const ratio = newDist / APP.pinchDist;
+        APP.zoom = APP.targetZoom = Math.max(0.32, Math.min(2.4, APP.zoom * ratio));
+        APP.pinchDist = newDist;
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchend', e => {
+      if (APP.isDragging && !APP.dragMoved && e.changedTouches.length === 1) {
+        const t = e.changedTouches[0];
+        const hit = findSquareAtScreenPos(t.clientX, t.clientY);
+        if (hit) selectSquareOnBoard(hit.board, hit.x, hit.y);
+        else {
+          APP.selected = null;
+          updateSelectionOverlay();
+        }
+      }
+      APP.isDragging = false;
+      APP.pinchDist = null;
+    });
+
+    // HUD & Modal Controls
+    document.getElementById('btnAutoSubmit').onclick = function () {
+      APP.autoSubmit = !APP.autoSubmit;
+      this.textContent = APP.autoSubmit ? 'AUTO:ON' : 'AUTO:OFF';
+      this.className = APP.autoSubmit
+        ? 'retro-btn bg-emerald-900 text-emerald-200 border-emerald-500 px-2 py-1.5 text-[8px]'
+        : 'retro-btn bg-slate-800 text-slate-300 border-slate-500 px-2 py-1.5 text-[8px]';
+      SFX.play('select');
+    };
+
+    document.getElementById('btnFlipBlack').onclick = function () {
+      APP.flipForBlack = !APP.flipForBlack;
+      this.textContent = APP.flipForBlack ? 'FLIP B:ON' : 'FLIP B:OFF';
+      this.className = APP.flipForBlack
+        ? 'retro-btn bg-cyan-900 text-cyan-200 border-cyan-400 px-2 py-1.5 text-[8px]'
+        : 'retro-btn bg-slate-800 text-slate-200 border-slate-500 px-2 py-1.5 text-[8px]';
+      SFX.play('select');
+    };
+
+    document.getElementById('btnSound').onclick = function () {
+      SFX.enabled = !SFX.enabled;
+      this.textContent = SFX.enabled ? 'SFX:ON' : 'SFX:OFF';
+      if (SFX.enabled) SFX.play('select');
+    };
+
+    document.getElementById('btnMenu').onclick = () => {
+      document.getElementById('menuModal').classList.remove('hidden');
+      SFX.play('select');
+    };
+    document.getElementById('btnCloseMenu').onclick = () => {
+      document.getElementById('menuModal').classList.add('hidden');
+    };
+
+    document.getElementById('btnStart2P').onclick = () => start2PMatch(true);
+    document.getElementById('btnQuickRematch2P').onclick = () => start2PMatch(true);
+
+    document.getElementById('btnToggleHumanSide').onclick = function () {
+      APP.aiColor = APP.aiColor === 'b' ? 'w' : 'b';
+      this.textContent = APP.aiColor === 'b' ? 'PLAY AS: WHITE (P1)' : 'PLAY AS: BLACK (P2)';
+      SFX.play('select');
+    };
+
+    document.querySelectorAll('.ai-level-btn').forEach(btn => {
+      btn.onclick = () => startAIMatch(parseInt(btn.dataset.aiLevel, 10));
+    });
+
+    document.querySelectorAll('.puzzle-start-btn').forEach(btn => {
+      btn.onclick = () => {
+        SFX.play('jump');
+        startPuzzle(parseInt(btn.dataset.puzzleIdx, 10));
+      };
+    });
+
+    document.getElementById('btnScenarioHint').onclick = () => {
+      document.getElementById('scenarioHintText').classList.toggle('hidden');
+      SFX.play('select');
+    };
+    document.getElementById('btnExitScenario').onclick = () => start2PMatch(true);
+
+    // Tutorial Guide & Interactive Lessons
+    function setTutorialTab(idx) {
+      document.getElementById('tutorialContent').innerHTML = TUTORIAL_PAGES[idx];
+      document.querySelectorAll('.tut-tab-btn').forEach((b, i) => {
+        b.className = i === idx
+          ? 'tut-tab-btn font-pixel text-[8px] px-2.5 py-2 rounded-t bg-amber-500 text-slate-950'
+          : 'tut-tab-btn font-pixel text-[8px] px-2.5 py-2 rounded-t bg-slate-800 text-slate-300 hover:bg-slate-700';
+      });
+    }
+    document.querySelectorAll('.tut-tab-btn').forEach(btn => {
+      btn.onclick = () => {
+        SFX.play('select');
+        setTutorialTab(parseInt(btn.dataset.tutTab, 10));
+      };
+    });
+    document.getElementById('btnTutorial').onclick = () => {
+      setTutorialTab(0);
+      document.getElementById('tutorialModal').classList.remove('hidden');
+      SFX.play('select');
+    };
+    document.getElementById('btnOpenGuideFromMenu').onclick = () => {
+      document.getElementById('menuModal').classList.add('hidden');
+      setTutorialTab(0);
+      document.getElementById('tutorialModal').classList.remove('hidden');
+      SFX.play('select');
+    };
+    document.getElementById('btnCloseTutorial').onclick = () => {
+      document.getElementById('tutorialModal').classList.add('hidden');
+    };
+    document.getElementById('btnStartInteractiveTutorial').onclick = () => {
+      SFX.play('jump');
+      startGuidedLesson(0);
+    };
+    document.getElementById('btnStartGuidedFromModal').onclick = () => {
+      SFX.play('jump');
+      startGuidedLesson(0);
+    };
+
+    document.getElementById('btnCancelPromo').onclick = () => {
+      APP.pendingPromoMove = null;
+      document.getElementById('promotionModal').classList.add('hidden');
+      SFX.play('undo');
+    };
+
+    // Camera & Piece Inspector Buttons
+    document.getElementById('btnZoomIn').onclick = () => {
+      APP.targetZoom = Math.min(2.4, APP.targetZoom * 1.22);
+    };
+    document.getElementById('btnZoomOut').onclick = () => {
+      APP.targetZoom = Math.max(0.32, APP.targetZoom / 1.22);
+    };
+    document.getElementById('btnFitAll').onclick = () => fitEntireMultiverse(false);
+    document.getElementById('btnFocusPresent').onclick = () => focusCameraOnPresent(false, true);
+    document.getElementById('btnToggleArrows').onclick = function () {
+      APP.showArrows = !APP.showArrows;
+      this.textContent = APP.showArrows ? 'ARROWS:ON' : 'ARROWS:OFF';
+    };
+    document.getElementById('btnClearSel').onclick = () => {
+      APP.selected = null;
+      updateSelectionOverlay();
+    };
+
+    // Bottom Bar Turn Controls
+    document.getElementById('btnUndoTurn').onclick = undoPreviousCommittedTurn;
+    document.getElementById('btnUndoStaged').onclick = undoStagedMove;
+    document.getElementById('btnResetStaged').onclick = resetTurnStaging;
+    document.getElementById('btnSubmitTurn').onclick = () => {
+      if (canSubmitCurrentTurn() && !APP.autoSubmitScheduled && !APP.aiBusy) {
+        commitSubmitTurn();
+      }
+    };
+
+    // Game Over Modal Controls
+    document.getElementById('btnGameOverInspect').onclick = () => {
+      document.getElementById('gameOverModal').classList.add('hidden');
+    };
+    document.getElementById('btnGameOverMenu').onclick = () => {
+      document.getElementById('gameOverModal').classList.add('hidden');
+      document.getElementById('menuModal').classList.remove('hidden');
+    };
+    document.getElementById('btnNextScenario').onclick = () => {
+      SFX.play('jump');
+      if (APP.mode === 'lesson' && APP.lessonIndex < GUIDED_LESSONS.length - 1) {
+        startGuidedLesson(APP.lessonIndex + 1);
+      } else if (APP.mode === 'puzzle' && APP.puzzleIndex < PUZZLES.length - 1) {
+        startPuzzle(APP.puzzleIndex + 1);
+      }
+    };
+
+    // Keyboard Shortcuts: WASD / Arrows to pan, Space to Submit Turn, Z to Undo Staged, Esc to clear
+    window.addEventListener('keydown', e => {
+      const anyModalOpen =
+        !document.getElementById('menuModal').classList.contains('hidden') ||
+        !document.getElementById('tutorialModal').classList.contains('hidden') ||
+        !document.getElementById('promotionModal').classList.contains('hidden') ||
+        !document.getElementById('gameOverModal').classList.contains('hidden');
+
+      if (e.key === 'Escape') {
+        if (APP.pendingPromoMove) {
+          APP.pendingPromoMove = null;
+          document.getElementById('promotionModal').classList.add('hidden');
+          return;
+        }
+        document.getElementById('menuModal').classList.add('hidden');
+        document.getElementById('tutorialModal').classList.add('hidden');
+        APP.selected = null;
+        updateSelectionOverlay();
+        return;
+      }
+
+      if (anyModalOpen) return;
+
+      const step = 54 / APP.zoom;
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+        APP.camX = APP.targetCamX -= step;
+      } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+        APP.camX = APP.targetCamX += step;
+      } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+        APP.camY = APP.targetCamY -= step;
+      } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+        APP.camY = APP.targetCamY += step;
+      } else if (e.code === 'Space') {
+        e.preventDefault();
+        if (canSubmitCurrentTurn() && !APP.autoSubmitScheduled && !APP.aiBusy) {
+          commitSubmitTurn();
+        }
+      } else if (e.key === 'z' || e.key === 'Z') {
+        if (APP.stagedHistory.length > 0 && !APP.aiBusy && !APP.autoSubmitScheduled) {
+          undoStagedMove();
+        }
+      }
+    });
+
+    window.addEventListener('resize', resizeCanvas);
+
+    /* ============================================================================
+     * 13. BOOT INTO READY-TO-PLAY 2-PLAYER PASS & PLAY ON WINDOW LOAD
+     * ============================================================================ */
+
+    window.onload = function () {
+      buildSprites();
+      resizeCanvas();
+      setTutorialTab(0);
+      start2PMatch(false);
+      requestAnimationFrame(renderMultiverse);
+    };
+  </script>
+</body>
+</html>
