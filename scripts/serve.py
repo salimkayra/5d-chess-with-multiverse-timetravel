@@ -75,6 +75,7 @@ class AccountStore:
                     display_name TEXT NOT NULL,
                     friend_code TEXT NOT NULL,
                     avatar_piece TEXT NOT NULL DEFAULT 'N',
+                    role TEXT NOT NULL DEFAULT 'user',
                     salt TEXT NOT NULL,
                     pw_hash TEXT NOT NULL,
                     rating INTEGER NOT NULL DEFAULT 1200,
@@ -108,6 +109,10 @@ class AccountStore:
                 );
                 """
             )
+            # Safe migration for existing SQLite databases created before `role` existed
+            cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(accounts)").fetchall()}
+            if "role" not in cols:
+                self._conn.execute("ALTER TABLE accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'user'")
             self._conn.commit()
 
     def close(self) -> None:
@@ -121,6 +126,7 @@ class AccountStore:
             "displayName": row["display_name"],
             "friendCode": row["friend_code"],
             "avatarPiece": row["avatar_piece"],
+            "role": row["role"] if "role" in row.keys() else "user",
             "rating": row["rating"],
             "peakRating": row["peak_rating"],
             "wins": row["wins"],
@@ -367,6 +373,169 @@ class AccountStore:
             )
             return [self._serialize_account(row, include_history=False) for row in cur.fetchall()]
 
+    def create_or_update_admin(
+        self,
+        username: str,
+        password: str,
+        display_name: str = "",
+        avatar_piece: str = "K",
+    ) -> dict[str, Any]:
+        """Provision or update an admin account directly in SQLite (used by CLI)."""
+        clean_user = str(username or "").strip()
+        clean_pass = str(password or "")
+        clean_display = str(display_name or clean_user).strip()[:24] or clean_user
+        avatar = str(avatar_piece or "K").upper()
+        if avatar not in VALID_AVATARS:
+            avatar = "K"
+        if not USERNAME_RE.match(clean_user):
+            raise ValueError("Username must be 3-20 characters (letters, numbers, _ or -).")
+        if len(clean_pass) < 4:
+            raise ValueError("Password must be at least 4 characters long.")
+
+        salt = secrets.token_hex(16)
+        pw_hash = _hash_password(clean_pass, salt)
+        now = time.time()
+
+        with self._lock:
+            existing = self._conn.execute(
+                "SELECT * FROM accounts WHERE username_lower = ?",
+                (clean_user.lower(),),
+            ).fetchone()
+            if existing:
+                self._conn.execute(
+                    """
+                    UPDATE accounts
+                    SET display_name = ?, avatar_piece = ?, role = 'admin', salt = ?, pw_hash = ?
+                    WHERE id = ?
+                    """,
+                    (clean_display, avatar, salt, pw_hash, existing["id"]),
+                )
+                account_id = int(existing["id"])
+            else:
+                friend_code = "ADMIN-" + "".join(random.choice(ROOM_ALPHABET) for _ in range(4))
+                cur = self._conn.execute(
+                    """
+                    INSERT INTO accounts(
+                        username, username_lower, display_name, friend_code, avatar_piece,
+                        role, salt, pw_hash, rating, peak_rating, created_at
+                    ) VALUES (?, ?, ?, ?, ?, 'admin', ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        clean_user,
+                        clean_user.lower(),
+                        clean_display,
+                        friend_code,
+                        avatar,
+                        salt,
+                        pw_hash,
+                        STARTING_RATING,
+                        STARTING_RATING,
+                        now,
+                    ),
+                )
+                account_id = int(cur.lastrowid)
+            self._conn.commit()
+            row = self._conn.execute("SELECT * FROM accounts WHERE id = ?", (account_id,)).fetchone()
+            return self._serialize_account(row, include_history=False)
+
+    def _require_admin(self, token: str) -> tuple[int, dict[str, Any] | sqlite3.Row]:
+        if not token:
+            return 401, {"error": "Authentication required."}
+        row = self._conn.execute(
+            """
+            SELECT a.* FROM accounts a
+            JOIN sessions s ON s.account_id = a.id
+            WHERE s.token = ?
+            """,
+            (token,),
+        ).fetchone()
+        if not row:
+            return 401, {"error": "Invalid or expired session."}
+        if row["role"] != "admin":
+            return 403, {"error": "Admin privileges required."}
+        return 200, row
+
+    def admin_list_accounts(self, token: str) -> tuple[int, dict[str, Any]]:
+        with self._lock:
+            status, actor = self._require_admin(token)
+            if status != 200:
+                return status, actor  # type: ignore[return-value]
+            cur = self._conn.execute(
+                "SELECT * FROM accounts ORDER BY role DESC, rating DESC, username_lower ASC"
+            )
+            return 200, {"accounts": [self._serialize_account(r, include_history=False) for r in cur.fetchall()]}
+
+    def admin_update_account(self, token: str, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        target_username = str(payload.get("username") or "").strip()
+        if not target_username:
+            return 400, {"error": "Target username is required."}
+
+        with self._lock:
+            status, actor = self._require_admin(token)
+            if status != 200:
+                return status, actor  # type: ignore[return-value]
+
+            target = self._conn.execute(
+                "SELECT * FROM accounts WHERE username_lower = ?",
+                (target_username.lower(),),
+            ).fetchone()
+            if not target:
+                return 404, {"error": f"Account '{target_username}' not found."}
+
+            new_rating = int(payload.get("rating", target["rating"]))
+            new_rating = max(MIN_RATING, min(4000, new_rating))
+            new_peak = max(int(target["peak_rating"]), new_rating)
+            new_role = str(payload.get("role") or target["role"]).lower()
+            if new_role not in ("user", "admin"):
+                return 400, {"error": "Role must be 'user' or 'admin'."}
+            if int(target["id"]) == int(actor["id"]) and new_role != "admin":  # type: ignore[index]
+                return 400, {"error": "You cannot demote your own active admin account."}
+
+            if payload.get("resetStats"):
+                self._conn.execute(
+                    """
+                    UPDATE accounts
+                    SET rating = ?, peak_rating = ?, role = ?, wins = 0, losses = 0, draws = 0, streak = 0, best_streak = 0
+                    WHERE id = ?
+                    """,
+                    (new_rating, new_rating, new_role, target["id"]),
+                )
+                self._conn.execute("DELETE FROM match_history WHERE account_id = ?", (target["id"],))
+            else:
+                self._conn.execute(
+                    "UPDATE accounts SET rating = ?, peak_rating = ?, role = ? WHERE id = ?",
+                    (new_rating, new_peak, new_role, target["id"]),
+                )
+
+            self._conn.commit()
+            updated = self._conn.execute("SELECT * FROM accounts WHERE id = ?", (target["id"],)).fetchone()
+            return 200, {"account": self._serialize_account(updated, include_history=False)}
+
+    def admin_delete_account(self, token: str, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        target_username = str(payload.get("username") or "").strip()
+        if not target_username:
+            return 400, {"error": "Target username is required."}
+
+        with self._lock:
+            status, actor = self._require_admin(token)
+            if status != 200:
+                return status, actor  # type: ignore[return-value]
+
+            target = self._conn.execute(
+                "SELECT * FROM accounts WHERE username_lower = ?",
+                (target_username.lower(),),
+            ).fetchone()
+            if not target:
+                return 404, {"error": f"Account '{target_username}' not found."}
+            if int(target["id"]) == int(actor["id"]):  # type: ignore[index]
+                return 400, {"error": "You cannot delete your own active admin account."}
+
+            self._conn.execute("DELETE FROM sessions WHERE account_id = ?", (target["id"],))
+            self._conn.execute("DELETE FROM match_history WHERE account_id = ?", (target["id"],))
+            self._conn.execute("DELETE FROM accounts WHERE id = ?", (target["id"],))
+            self._conn.commit()
+            return 200, {"ok": True, "deleted": target["username"]}
+
 
 class LobbyStore:
     """Thread-safe in-memory store for LAN/localhost multiplayer rooms and challenges."""
@@ -592,6 +761,12 @@ class LobbyStore:
                 challenge["roomCode"] = str(payload["roomCode"])[:12]
             return 200, dict(challenge)
 
+    def clear_rooms(self) -> int:
+        with self._lock:
+            count = len(self.rooms)
+            self.rooms.clear()
+            return count
+
     @staticmethod
     def _snapshot(room: dict[str, Any]) -> dict[str, Any]:
         return json.loads(json.dumps(room))
@@ -679,6 +854,11 @@ class MultiverseHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             self._send_json(200, {"accounts": self.account_store.leaderboard()})
             return
 
+        if parts == ["api", "admin", "accounts"]:
+            status, res = self.account_store.admin_list_accounts(self._bearer_token())
+            self._send_json(status, res)
+            return
+
         if parts == ["api", "rooms"]:
             self._send_json(200, {"rooms": self.lobby_store.list_rooms()})
             return
@@ -733,6 +913,25 @@ class MultiverseHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         if parts == ["api", "matches", "report"]:
             status, res = self.account_store.report_match(self._bearer_token(), payload)
             self._send_json(status, res)
+            return
+
+        if parts == ["api", "admin", "accounts", "update"]:
+            status, res = self.account_store.admin_update_account(self._bearer_token(), payload)
+            self._send_json(status, res)
+            return
+
+        if parts == ["api", "admin", "accounts", "delete"]:
+            status, res = self.account_store.admin_delete_account(self._bearer_token(), payload)
+            self._send_json(status, res)
+            return
+
+        if parts == ["api", "admin", "rooms", "clear"]:
+            status, res = self.account_store.admin_list_accounts(self._bearer_token())
+            if status != 200:
+                self._send_json(status, res)
+                return
+            cleared = self.lobby_store.clear_rooms()
+            self._send_json(200, {"ok": True, "cleared": cleared})
             return
 
         if parts == ["api", "rooms"]:
