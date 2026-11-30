@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
-"""Localhost:8000 dev & LAN multiplayer server for 8-Bit 5D Chess."""
+"""Localhost:8000 dev, LAN multiplayer, SQLite accounts & ranked leaderboard server."""
 
 from __future__ import annotations
 
 import argparse
 import functools
+import hashlib
+import hmac
 import http.server
 import json
 import pathlib
 import random
+import re
+import secrets
+import sqlite3
 import string
 import sys
 import threading
@@ -19,6 +24,348 @@ from typing import Any
 
 ROOT_DIR = pathlib.Path(__file__).resolve().parent.parent
 ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{3,20}$")
+VALID_AVATARS = {"K", "Q", "R", "B", "N", "P", "U", "D"}
+STARTING_RATING = 1200
+MIN_RATING = 400
+
+
+def compute_elo_delta(player_rating: int, opponent_rating: int, outcome: str, games_played: int) -> dict[str, int]:
+    """Calculate provisional chess Elo update matching js/ranking.js."""
+    score = 1.0 if outcome == "win" else (0.5 if outcome == "draw" else 0.0)
+    expected = 1.0 / (1.0 + 10.0 ** ((opponent_rating - player_rating) / 400.0))
+    k_factor = 40 if games_played < 10 else (24 if games_played < 30 else 16)
+    raw_delta = int(round(k_factor * (score - expected)))
+    new_rating = max(MIN_RATING, player_rating + raw_delta)
+    return {
+        "oldRating": player_rating,
+        "newRating": new_rating,
+        "delta": new_rating - player_rating,
+    }
+
+
+def _hash_password(password: str, salt: str) -> str:
+    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120_000).hex()
+
+
+class AccountStore:
+    """Thread-safe SQLite store for user accounts, sessions, Elo ranks & match history."""
+
+    def __init__(self, db_path: str | pathlib.Path = ":memory:") -> None:
+        self._lock = threading.Lock()
+        if str(db_path) != ":memory:":
+            path = pathlib.Path(db_path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            conn_target = str(path)
+        else:
+            conn_target = ":memory:"
+
+        self._conn = sqlite3.connect(conn_target, check_same_thread=False)
+        self._conn.row_factory = sqlite3.Row
+        self._init_schema()
+
+    def _init_schema(self) -> None:
+        with self._lock:
+            self._conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS accounts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    username TEXT NOT NULL,
+                    username_lower TEXT NOT NULL UNIQUE,
+                    display_name TEXT NOT NULL,
+                    friend_code TEXT NOT NULL,
+                    avatar_piece TEXT NOT NULL DEFAULT 'N',
+                    salt TEXT NOT NULL,
+                    pw_hash TEXT NOT NULL,
+                    rating INTEGER NOT NULL DEFAULT 1200,
+                    peak_rating INTEGER NOT NULL DEFAULT 1200,
+                    wins INTEGER NOT NULL DEFAULT 0,
+                    losses INTEGER NOT NULL DEFAULT 0,
+                    draws INTEGER NOT NULL DEFAULT 0,
+                    streak INTEGER NOT NULL DEFAULT 0,
+                    best_streak INTEGER NOT NULL DEFAULT 0,
+                    created_at REAL NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS sessions (
+                    token TEXT PRIMARY KEY,
+                    account_id INTEGER NOT NULL,
+                    created_at REAL NOT NULL,
+                    FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+                );
+                CREATE TABLE IF NOT EXISTS match_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    account_id INTEGER NOT NULL,
+                    opponent_name TEXT NOT NULL,
+                    opponent_rating INTEGER NOT NULL,
+                    mode TEXT NOT NULL,
+                    variant TEXT NOT NULL,
+                    outcome TEXT NOT NULL,
+                    rating_before INTEGER NOT NULL,
+                    rating_after INTEGER NOT NULL,
+                    rating_delta INTEGER NOT NULL,
+                    created_at REAL NOT NULL,
+                    FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+                );
+                """
+            )
+            self._conn.commit()
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
+
+    def _serialize_account(self, row: sqlite3.Row, include_history: bool = True) -> dict[str, Any]:
+        acc: dict[str, Any] = {
+            "id": row["id"],
+            "username": row["username"],
+            "displayName": row["display_name"],
+            "friendCode": row["friend_code"],
+            "avatarPiece": row["avatar_piece"],
+            "rating": row["rating"],
+            "peakRating": row["peak_rating"],
+            "wins": row["wins"],
+            "losses": row["losses"],
+            "draws": row["draws"],
+            "streak": row["streak"],
+            "bestStreak": row["best_streak"],
+            "createdAt": row["created_at"],
+        }
+        if include_history:
+            cur = self._conn.execute(
+                """
+                SELECT opponent_name, opponent_rating, mode, variant, outcome,
+                       rating_before, rating_after, rating_delta, created_at
+                FROM match_history
+                WHERE account_id = ?
+                ORDER BY id DESC
+                LIMIT 30
+                """,
+                (row["id"],),
+            )
+            acc["matchHistory"] = [
+                {
+                    "opponentName": r["opponent_name"],
+                    "opponentRating": r["opponent_rating"],
+                    "mode": r["mode"],
+                    "variant": r["variant"],
+                    "outcome": r["outcome"],
+                    "ratingBefore": r["rating_before"],
+                    "ratingAfter": r["rating_after"],
+                    "ratingDelta": r["rating_delta"],
+                    "ts": r["created_at"],
+                }
+                for r in cur.fetchall()
+            ]
+        return acc
+
+    def _issue_session(self, account_id: int) -> str:
+        token = secrets.token_urlsafe(32)
+        self._conn.execute(
+            "INSERT INTO sessions(token, account_id, created_at) VALUES (?, ?, ?)",
+            (token, account_id, time.time()),
+        )
+        return token
+
+    def register(self, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        username = str(payload.get("username") or "").strip()
+        password = str(payload.get("password") or "")
+        display_name = str(payload.get("displayName") or username).strip()[:24] or username
+        avatar = str(payload.get("avatarPiece") or "N").upper()
+        if avatar not in VALID_AVATARS:
+            avatar = "N"
+        friend_code = str(payload.get("friendCode") or "").strip().upper()[:24]
+        if not friend_code:
+            friend_code = "CHRONO-" + "".join(random.choice(ROOM_ALPHABET) for _ in range(4))
+
+        if not USERNAME_RE.match(username):
+            return 400, {"error": "Username must be 3-20 characters (letters, numbers, _ or -)."}
+        if len(password) < 4:
+            return 400, {"error": "Password must be at least 4 characters long."}
+
+        salt = secrets.token_hex(16)
+        pw_hash = _hash_password(password, salt)
+        now = time.time()
+
+        with self._lock:
+            try:
+                cur = self._conn.execute(
+                    """
+                    INSERT INTO accounts(
+                        username, username_lower, display_name, friend_code, avatar_piece,
+                        salt, pw_hash, rating, peak_rating, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        username,
+                        username.lower(),
+                        display_name,
+                        friend_code,
+                        avatar,
+                        salt,
+                        pw_hash,
+                        STARTING_RATING,
+                        STARTING_RATING,
+                        now,
+                    ),
+                )
+            except sqlite3.IntegrityError:
+                return 409, {"error": f"Username '{username}' is already taken."}
+
+            account_id = int(cur.lastrowid)
+            token = self._issue_session(account_id)
+            self._conn.commit()
+            row = self._conn.execute("SELECT * FROM accounts WHERE id = ?", (account_id,)).fetchone()
+            return 201, {"token": token, "account": self._serialize_account(row)}
+
+    def login(self, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        username = str(payload.get("username") or "").strip()
+        password = str(payload.get("password") or "")
+        if not username or not password:
+            return 400, {"error": "Username and password are required."}
+
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM accounts WHERE username_lower = ?",
+                (username.lower(),),
+            ).fetchone()
+            if not row:
+                return 401, {"error": "Invalid username or password."}
+            expected = _hash_password(password, row["salt"])
+            if not hmac.compare_digest(expected, row["pw_hash"]):
+                return 401, {"error": "Invalid username or password."}
+            token = self._issue_session(int(row["id"]))
+            self._conn.commit()
+            return 200, {"token": token, "account": self._serialize_account(row)}
+
+    def logout(self, token: str) -> tuple[int, dict[str, Any]]:
+        with self._lock:
+            if token:
+                self._conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+                self._conn.commit()
+            return 200, {"ok": True}
+
+    def get_by_token(self, token: str) -> dict[str, Any] | None:
+        if not token:
+            return None
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT a.* FROM accounts a
+                JOIN sessions s ON s.account_id = a.id
+                WHERE s.token = ?
+                """,
+                (token,),
+            ).fetchone()
+            return self._serialize_account(row) if row else None
+
+    def update_profile(self, token: str, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        if not token:
+            return 401, {"error": "Authentication required."}
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT a.* FROM accounts a
+                JOIN sessions s ON s.account_id = a.id
+                WHERE s.token = ?
+                """,
+                (token,),
+            ).fetchone()
+            if not row:
+                return 401, {"error": "Invalid or expired session."}
+
+            display_name = str(payload.get("displayName") or row["display_name"]).strip()[:24] or row["display_name"]
+            avatar = str(payload.get("avatarPiece") or row["avatar_piece"]).upper()
+            if avatar not in VALID_AVATARS:
+                avatar = row["avatar_piece"]
+            friend_code = str(payload.get("friendCode") or row["friend_code"]).strip().upper()[:24] or row["friend_code"]
+
+            self._conn.execute(
+                "UPDATE accounts SET display_name = ?, avatar_piece = ?, friend_code = ? WHERE id = ?",
+                (display_name, avatar, friend_code, row["id"]),
+            )
+            self._conn.commit()
+            updated = self._conn.execute("SELECT * FROM accounts WHERE id = ?", (row["id"],)).fetchone()
+            return 200, {"account": self._serialize_account(updated)}
+
+    def report_match(self, token: str, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        if not token:
+            return 401, {"error": "Authentication required."}
+        outcome = str(payload.get("outcome") or "").lower()
+        if outcome not in ("win", "loss", "draw"):
+            return 400, {"error": "Outcome must be 'win', 'loss', or 'draw'."}
+
+        opponent_name = str(payload.get("opponentName") or "Opponent").strip()[:28] or "Opponent"
+        opponent_rating = int(payload.get("opponentRating") or STARTING_RATING)
+        mode = str(payload.get("mode") or "ai")[:16]
+        variant = str(payload.get("variant") or "standard")[:16]
+
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT a.* FROM accounts a
+                JOIN sessions s ON s.account_id = a.id
+                WHERE s.token = ?
+                """,
+                (token,),
+            ).fetchone()
+            if not row:
+                return 401, {"error": "Invalid or expired session."}
+
+            games_played = int(row["wins"]) + int(row["losses"]) + int(row["draws"])
+            elo = compute_elo_delta(int(row["rating"]), opponent_rating, outcome, games_played)
+            new_rating = elo["newRating"]
+            peak_rating = max(int(row["peak_rating"]), new_rating)
+            wins = int(row["wins"]) + (1 if outcome == "win" else 0)
+            losses = int(row["losses"]) + (1 if outcome == "loss" else 0)
+            draws = int(row["draws"]) + (1 if outcome == "draw" else 0)
+            streak = (int(row["streak"]) + 1) if outcome == "win" else 0
+            best_streak = max(int(row["best_streak"]), streak)
+            now = time.time()
+
+            self._conn.execute(
+                """
+                UPDATE accounts
+                SET rating = ?, peak_rating = ?, wins = ?, losses = ?, draws = ?,
+                    streak = ?, best_streak = ?
+                WHERE id = ?
+                """,
+                (new_rating, peak_rating, wins, losses, draws, streak, best_streak, row["id"]),
+            )
+            self._conn.execute(
+                """
+                INSERT INTO match_history(
+                    account_id, opponent_name, opponent_rating, mode, variant, outcome,
+                    rating_before, rating_after, rating_delta, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    row["id"],
+                    opponent_name,
+                    opponent_rating,
+                    mode,
+                    variant,
+                    outcome,
+                    elo["oldRating"],
+                    new_rating,
+                    elo["delta"],
+                    now,
+                ),
+            )
+            self._conn.commit()
+            updated = self._conn.execute("SELECT * FROM accounts WHERE id = ?", (row["id"],)).fetchone()
+            return 200, {"account": self._serialize_account(updated), "ratingChange": elo}
+
+    def leaderboard(self, limit: int = 50) -> list[dict[str, Any]]:
+        with self._lock:
+            cur = self._conn.execute(
+                """
+                SELECT * FROM accounts
+                ORDER BY rating DESC, wins DESC, username_lower ASC
+                LIMIT ?
+                """,
+                (limit,),
+            )
+            return [self._serialize_account(row, include_history=False) for row in cur.fetchall()]
 
 
 class LobbyStore:
@@ -59,6 +406,7 @@ class LobbyStore:
             code = requested if (4 <= len(requested) <= 10 and requested not in self.rooms) else self._new_code()
             host_name = str(payload.get("hostName") or "Player 1")[:24]
             host_code = str(payload.get("hostCode") or "")[:24]
+            host_rating = int(payload.get("hostRating") or STARTING_RATING)
             variant = str(payload.get("variant") or "standard")
             host_side_pref = str(payload.get("hostSide") or "w")
             if host_side_pref == "random":
@@ -68,7 +416,12 @@ class LobbyStore:
 
             now = time.time()
             players: dict[str, Any] = {"w": None, "b": None}
-            players[host_side] = {"name": host_name, "code": host_code, "joinedAt": now}
+            players[host_side] = {
+                "name": host_name,
+                "code": host_code,
+                "rating": host_rating,
+                "joinedAt": now,
+            }
 
             room: dict[str, Any] = {
                 "code": code,
@@ -103,8 +456,8 @@ class LobbyStore:
 
             guest_name = str(payload.get("guestName") or "Player 2")[:24]
             guest_code = str(payload.get("guestCode") or "")[:24]
+            guest_rating = int(payload.get("guestRating") or STARTING_RATING)
 
-            # Rejoin existing seat if same friend code reconnects
             for side in ("w", "b"):
                 seat = room["players"][side]
                 if seat and guest_code and seat.get("code") == guest_code:
@@ -115,7 +468,12 @@ class LobbyStore:
                 return 200, {"room": self._snapshot(room), "assignedSide": "spectator"}
 
             now = time.time()
-            room["players"][open_side] = {"name": guest_name, "code": guest_code, "joinedAt": now}
+            room["players"][open_side] = {
+                "name": guest_name,
+                "code": guest_code,
+                "rating": guest_rating,
+                "joinedAt": now,
+            }
             room["status"] = "active"
             room["updatedAt"] = now
             room["chat"].append(
@@ -240,9 +598,10 @@ class LobbyStore:
 
 
 class MultiverseHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
-    """Serves static GitHub Pages files plus localhost/LAN /api/ multiplayer routes."""
+    """Serves static GitHub Pages files plus /api/ multiplayer, auth & leaderboard routes."""
 
     lobby_store: LobbyStore = LobbyStore()
+    account_store: AccountStore = AccountStore(":memory:")
 
     extensions_map = {
         **http.server.SimpleHTTPRequestHandler.extensions_map,
@@ -259,6 +618,12 @@ class MultiverseHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Pragma", "no-cache")
         self.send_header("Expires", "0")
         super().end_headers()
+
+    def _bearer_token(self) -> str:
+        auth = self.headers.get("Authorization", "")
+        if auth.lower().startswith("bearer "):
+            return auth[7:].strip()
+        return ""
 
     def _send_json(self, status: int, body: dict[str, Any]) -> None:
         raw = json.dumps(body).encode("utf-8")
@@ -296,9 +661,22 @@ class MultiverseHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 {
                     "ok": True,
                     "mode": "lan-server",
+                    "accounts": True,
                     "rooms": len(self.lobby_store.rooms),
                 },
             )
+            return
+
+        if parts == ["api", "auth", "me"]:
+            acc = self.account_store.get_by_token(self._bearer_token())
+            if not acc:
+                self._send_json(401, {"error": "Not signed in."})
+                return
+            self._send_json(200, {"account": acc})
+            return
+
+        if parts == ["api", "leaderboard"]:
+            self._send_json(200, {"accounts": self.account_store.leaderboard()})
             return
 
         if parts == ["api", "rooms"]:
@@ -331,6 +709,31 @@ class MultiverseHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             return
 
         parts = [p for p in parsed.path.split("/") if p]
+
+        if parts == ["api", "auth", "register"]:
+            status, res = self.account_store.register(payload)
+            self._send_json(status, res)
+            return
+
+        if parts == ["api", "auth", "login"]:
+            status, res = self.account_store.login(payload)
+            self._send_json(status, res)
+            return
+
+        if parts == ["api", "auth", "logout"]:
+            status, res = self.account_store.logout(self._bearer_token())
+            self._send_json(status, res)
+            return
+
+        if parts == ["api", "auth", "profile"]:
+            status, res = self.account_store.update_profile(self._bearer_token(), payload)
+            self._send_json(status, res)
+            return
+
+        if parts == ["api", "matches", "report"]:
+            status, res = self.account_store.report_match(self._bearer_token(), payload)
+            self._send_json(status, res)
+            return
 
         if parts == ["api", "rooms"]:
             res = self.lobby_store.create_room(payload)
@@ -378,12 +781,16 @@ def create_server(
     port: int = 8000,
     directory: pathlib.Path = ROOT_DIR,
     lobby_store: LobbyStore | None = None,
+    account_store: AccountStore | None = None,
+    db_path: str | pathlib.Path = ":memory:",
 ) -> http.server.ThreadingHTTPServer:
-    """Create a configured ThreadingHTTPServer serving static assets + multiplayer API."""
-    store = lobby_store if lobby_store is not None else LobbyStore()
+    """Create a configured ThreadingHTTPServer serving static assets + multiplayer/auth API."""
+    l_store = lobby_store if lobby_store is not None else LobbyStore()
+    a_store = account_store if account_store is not None else AccountStore(db_path)
 
     class BoundHandler(MultiverseHTTPRequestHandler):
-        lobby_store = store
+        lobby_store = l_store
+        account_store = a_store
 
     handler = functools.partial(BoundHandler, directory=str(directory))
     return http.server.ThreadingHTTPServer((host, port), handler)
@@ -391,10 +798,15 @@ def create_server(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Serve 8-Bit 5D Chess on localhost:8000 with LAN multiplayer rooms & challenge sync."
+        description="Serve 5D Chess on localhost:8000 with accounts, Elo rankings, and LAN multiplayer."
     )
     parser.add_argument("--host", default="127.0.0.1", help="Bind address (use 0.0.0.0 for LAN friends)")
     parser.add_argument("--port", type=int, default=8000, help="Port number (default: 8000)")
+    parser.add_argument(
+        "--db",
+        default=str(ROOT_DIR / "data" / "accounts.db"),
+        help="SQLite database path for accounts and Elo rankings",
+    )
     parser.add_argument(
         "--open",
         action="store_true",
@@ -403,12 +815,19 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    server = create_server(host=args.host, port=args.port, directory=ROOT_DIR)
+    account_store = AccountStore(args.db)
+    server = create_server(
+        host=args.host,
+        port=args.port,
+        directory=ROOT_DIR,
+        account_store=account_store,
+    )
     display_host = "localhost" if args.host in ("127.0.0.1", "0.0.0.0") else args.host
     url = f"http://{display_host}:{server.server_port}/"
     print(f"5D Chess Multiverse server running at {url}")
     print(f"Serving static files from: {ROOT_DIR}")
-    print(f"LAN Multiplayer & Challenges API active at: {url}api/health")
+    print(f"Accounts & Elo SQLite DB: {args.db}")
+    print(f"LAN Multiplayer & Auth API active at: {url}api/health")
     if args.host == "0.0.0.0":
         print("LAN mode enabled: friends on your Wi-Fi can connect via http://<your-local-ip>:8000/")
     print("Press Ctrl+C to stop.")
@@ -422,6 +841,7 @@ def main(argv: list[str] | None = None) -> int:
         print("\nShutting down 5D Chess server.")
     finally:
         server.server_close()
+        account_store.close()
 
     return 0
 
