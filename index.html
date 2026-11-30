@@ -62,6 +62,9 @@
       <button id="btnAccount" class="retro-btn bg-emerald-950 text-emerald-200 border-emerald-400 px-2 py-1.5 text-[8px]" title="Account, Elo Rank & Leaderboard">
         ♞ 1200 • GUEST
       </button>
+      <button id="btnGodPanel" class="hidden retro-btn bg-rose-900 text-amber-200 border-amber-400 px-2 py-1.5 text-[8px]" title="Admin Game Sandbox & Chaos Powers [G]">
+        ★ GOD PANEL
+      </button>
       <button id="btnFriends" class="retro-btn bg-sky-900 text-sky-100 border-sky-400 px-2 py-1.5 text-[8px]" title="Friends List & Challenge Friends">
         FRIENDS
       </button>
@@ -184,6 +187,100 @@
       </div>
       <div id="moveLogList" class="flex-1 overflow-y-auto p-2.5 space-y-1.5 text-xs sm:text-sm font-mono">
         <div class="text-slate-400 italic">No committed turns yet.</div>
+      </div>
+    </aside>
+
+    <!-- Collapsible Admin Game Sandbox ("God Panel") — Visible Only for Admin Accounts -->
+    <aside id="adminGameDrawer" class="hidden absolute top-3 left-3 bottom-16 z-20 w-72 sm:w-80 retro-panel flex flex-col overflow-hidden border-rose-400 pointer-events-auto">
+      <div class="flex items-center justify-between px-3 py-2 bg-rose-950/90 border-b border-rose-500/70">
+        <div class="flex items-center gap-1.5">
+          <span class="font-pixel text-[9px] text-amber-300">★ ADMIN GOD PANEL</span>
+          <span class="px-1.5 py-0.5 rounded bg-rose-900 border border-rose-400 text-[10px] text-rose-200 font-bold">SANDBOX</span>
+        </div>
+        <button id="btnCloseGodPanel" class="text-slate-300 hover:text-white text-lg leading-none px-1">&times;</button>
+      </div>
+
+      <div id="godPanelStatus" class="px-3 py-1.5 bg-slate-900/90 border-b border-slate-700 text-xs text-amber-200">
+        Admin reality controls armed. All chaos actions support UNDO TURN!
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-2.5 space-y-3 text-xs">
+        <!-- Sandbox Mode Toggles -->
+        <div class="p-2 rounded bg-slate-900/70 border border-slate-700 space-y-2">
+          <div class="font-pixel text-[8px] text-rose-300">REALITY &amp; SPECTATOR MODES</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button id="btnGodModeToggle" class="retro-btn bg-slate-800 text-slate-200 border-slate-500 px-2 py-1.5 text-[8px]" title="Control both White & Black turns in any mode">
+              GOD MODE:OFF
+            </button>
+            <button id="btnAiVsAiToggle" class="retro-btn bg-slate-800 text-cyan-200 border-cyan-500 px-2 py-1.5 text-[8px]" title="Watch Chrono-AI battle itself across the multiverse">
+              AI VS AI:OFF
+            </button>
+          </div>
+          <label class="flex items-center justify-between gap-2 text-[11px] text-slate-300">
+            <span>AI Battle Tier:</span>
+            <select id="selectAiVsAiLevel" class="px-2 py-1 rounded bg-slate-950 border border-slate-600 text-xs text-cyan-200 focus:outline-none focus:border-cyan-400">
+              <option value="1">Lv.1 Novice</option>
+              <option value="2">Lv.2 Adept</option>
+              <option value="3" selected>Lv.3 Tactician</option>
+              <option value="4">Lv.4 Chrono-Master</option>
+              <option value="5">Lv.5 Overlord</option>
+            </select>
+          </label>
+        </div>
+
+        <!-- Live Piece Painter (2D Grid & 3D Stack) -->
+        <div class="p-2 rounded bg-slate-900/70 border border-cyan-500/60 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-pixel text-[8px] text-cyan-300">LIVE PIECE PAINTER</span>
+            <button id="btnPaintModeToggle" class="retro-btn bg-slate-800 text-slate-200 border-slate-500 px-2 py-1 text-[8px]" title="Click any square in 2D or 3D to place or erase pieces">
+              PAINT:OFF
+            </button>
+          </div>
+          <div class="flex items-center gap-2">
+            <div class="w-10 h-10 rounded bg-slate-950 border border-cyan-400 flex items-center justify-center shrink-0">
+              <canvas id="paintBrushPreview" width="32" height="32" class="w-8 h-8 pixelated"></canvas>
+            </div>
+            <div class="flex-1 grid grid-cols-2 gap-1.5">
+              <select id="selectPaintColor" class="px-1.5 py-1 rounded bg-slate-950 border border-slate-600 text-xs text-amber-200 focus:outline-none focus:border-cyan-400">
+                <option value="w" selected>White</option>
+                <option value="b">Black</option>
+              </select>
+              <select id="selectPaintPiece" class="px-1.5 py-1 rounded bg-slate-950 border border-slate-600 text-xs text-slate-100 focus:outline-none focus:border-cyan-400">
+                <option value="D" selected>Dragon (4D)</option>
+                <option value="U">Unicorn (3D)</option>
+                <option value="Q">Queen</option>
+                <option value="R">Rook</option>
+                <option value="B">Bishop</option>
+                <option value="N">Knight</option>
+                <option value="P">Pawn</option>
+                <option value="K">King</option>
+                <option value="ERASE">✕ Eraser</option>
+              </select>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-400 leading-snug">
+            Turn PAINT ON, then click any board square in 2D Grid or 3D Stack. Kings are protected from accidental deletion.
+          </p>
+        </div>
+
+        <!-- 1-Click Multiverse Chaos Powers -->
+        <div class="p-2 rounded bg-slate-900/70 border border-amber-500/60 space-y-2">
+          <div class="font-pixel text-[8px] text-amber-300">MULTIVERSE CHAOS POWERS</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button id="btnChaosSpawnWhite" class="px-2 py-1.5 rounded bg-amber-950 hover:bg-amber-900 border border-amber-400 text-amber-200 font-bold" title="Spawn a new parallel White timeline">+W TIMELINE</button>
+            <button id="btnChaosSpawnBlack" class="px-2 py-1.5 rounded bg-cyan-950 hover:bg-cyan-900 border border-cyan-400 text-cyan-200 font-bold" title="Spawn a new parallel Black timeline">+B TIMELINE</button>
+            <button id="btnChaosPromoteQueens" class="px-2 py-1.5 rounded bg-fuchsia-950 hover:bg-fuchsia-900 border border-fuchsia-400 text-fuchsia-200 font-bold" title="Promote every Pawn on playable boards to a Queen">PAWNS &rarr; ♛</button>
+            <button id="btnChaosPromoteDragons" class="px-2 py-1.5 rounded bg-indigo-950 hover:bg-indigo-900 border border-indigo-400 text-indigo-200 font-bold" title="Promote every Pawn on playable boards to a 4D Dragon">PAWNS &rarr; 🐉</button>
+            <button id="btnChaosFairyArmy" class="px-2 py-1.5 rounded bg-purple-950 hover:bg-purple-900 border border-purple-400 text-purple-200 font-bold" title="Transform all non-King pieces into Unicorns & Dragons">🦄 FAIRY ARMY</button>
+            <button id="btnChaosThanosSnap" class="px-2 py-1.5 rounded bg-rose-950 hover:bg-rose-900 border border-rose-400 text-rose-200 font-bold" title="Vaporize 50% of non-King pieces across playable boards">💥 THANOS SNAP</button>
+            <button id="btnChaosMirror" class="px-2 py-1.5 rounded bg-sky-950 hover:bg-sky-900 border border-sky-400 text-sky-200 font-bold" title="Horizontally mirror files a-h on all playable boards">🪞 MIRROR</button>
+            <button id="btnChaosShuffle" class="px-2 py-1.5 rounded bg-emerald-950 hover:bg-emerald-900 border border-emerald-400 text-emerald-200 font-bold" title="Randomly scramble non-King pieces on playable boards">🔀 SHUFFLE</button>
+            <button id="btnChaosFlipTurn" class="px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-400 text-slate-100 font-bold" title="Immediately force the turn to the other side">⏩ FLIP TURN</button>
+            <button id="btnChaosBoostClocks" class="px-2 py-1.5 rounded bg-teal-950 hover:bg-teal-900 border border-teal-400 text-teal-200 font-bold" title="Add +5 minutes to both players' clocks">⏱ +5 MIN</button>
+            <button id="btnChaosCrownWhite" class="px-2 py-1.5 rounded bg-amber-900 hover:bg-amber-800 border border-amber-300 text-amber-100 font-bold" title="Instantly declare White the winner by Admin Decree">👑 WIN W</button>
+            <button id="btnChaosCrownBlack" class="px-2 py-1.5 rounded bg-cyan-900 hover:bg-cyan-800 border border-cyan-300 text-cyan-100 font-bold" title="Instantly declare Black the winner by Admin Decree">👑 WIN B</button>
+          </div>
+        </div>
       </div>
     </aside>
 

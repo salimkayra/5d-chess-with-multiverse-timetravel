@@ -4,6 +4,16 @@
 
 import { AI_TIER_NAMES, BOARD_PX, GAME_VARIANTS, PIECE_NAMES } from './constants.js';
 import { AccountManager } from './accounts.js';
+import {
+  forceFlipTurn,
+  mirrorPlayableBoards,
+  paintSquareOnBoard,
+  promoteAllPawns,
+  shufflePlayableBoards,
+  spawnChaosTimeline,
+  summonFairyArmy,
+  thanosSnap
+} from './admin_tools.js';
 import { computeAIMoveset } from './ai.js';
 import { SFX } from './audio.js';
 import { AI_RATINGS, RANK_TIERS, getRankProgress } from './ranking.js';
@@ -61,6 +71,17 @@ const APP = {
   privacyCurtain: false,
   rated2P: false,
   showArrows: true,
+
+  // Admin Game Sandbox ("God Panel") state
+  adminSandbox: {
+    godMode: false,
+    paintMode: false,
+    paintColor: 'w',
+    paintPiece: 'D',
+    aiVsAi: false,
+    aiVsAiLevel: 3,
+    chaosUsedThisMatch: false
+  },
 
   // Optional Match Clocks (in seconds)
   clockMinutes: 0,
@@ -283,6 +304,7 @@ function applyTheme(themeId, persist = true) {
     APP.theme
   );
   updateSelectionOverlay();
+  renderGodPanelBrushPreview();
 
   if (persist) {
     try {
@@ -388,6 +410,8 @@ function fitActiveView(immediate = false) {
 function isHumanTurn() {
   if (!APP.mv || APP.gameOver || APP.pendingPromoMove || APP.autoSubmitScheduled) return false;
   if (!document.getElementById('privacyOverlay').classList.contains('hidden')) return false;
+  if (accounts.isAdmin() && APP.adminSandbox.aiVsAi) return false;
+  if (accounts.isAdmin() && APP.adminSandbox.godMode) return !APP.aiBusy;
   if (APP.mode === '2p') return true;
   if (APP.mode === 'ai') return APP.mv.activePlayer !== APP.aiColor && !APP.aiBusy;
   if (APP.mode === 'mp') return mp && mp.localSide === APP.mv.activePlayer;
@@ -685,6 +709,47 @@ function updateSelectionOverlay() {
  * ============================================================================ */
 
 function selectSquareOnBoard(board, x, y) {
+  if (
+    accounts.isAdmin() &&
+    APP.adminSandbox.paintMode &&
+    APP.mv &&
+    !APP.gameOver &&
+    !APP.pendingPromoMove &&
+    !APP.aiBusy
+  ) {
+    const snapshot = APP.mv.clone();
+    const brush = {
+      color: APP.adminSandbox.paintColor,
+      type: APP.adminSandbox.paintPiece
+    };
+    const ok = paintSquareOnBoard(APP.mv, board.key, x, y, brush);
+    if (!ok) {
+      SFX.play('error');
+      setGodPanelStatus('Blocked: Kings are protected from accidental deletion!');
+      return;
+    }
+    APP.turnHistory.push(snapshot);
+    if (APP.turnHistory.length > 60) APP.turnHistory.shift();
+    APP.turnStartMv = APP.mv.clone();
+    APP.stagedHistory = [];
+    APP.stagedNotations = [];
+    APP.selected = null;
+    APP.hoveredMove = null;
+    APP.adminSandbox.chaosUsedThisMatch = true;
+    updateSelectionOverlay();
+    refreshThreatAndHUDState();
+    renderStackTimelineTabs();
+    SFX.play(brush.type === 'ERASE' ? 'undo' : 'branch');
+    const sq = squareName(x, y);
+    const loc = `${formatTimeline(board.l)} T${board.t}-${board.color.toUpperCase()} ${sq}`;
+    setGodPanelStatus(
+      brush.type === 'ERASE'
+        ? `Erased square ${loc}`
+        : `Painted ${brush.color === 'w' ? 'White' : 'Black'} ${PIECE_NAMES[brush.type] || brush.type} at ${loc}`
+    );
+    return;
+  }
+
   if (!isHumanTurn()) return;
 
   if (APP.selected) {
@@ -825,10 +890,11 @@ function resetTurnStaging() {
 function undoPreviousCommittedTurn() {
   if (APP.turnHistory.length === 0 || APP.mode === 'mp') return;
   clearAllTimers();
+  APP.adminSandbox.aiVsAi = false;
   APP.gameOver = false;
   document.getElementById('gameOverModal').classList.add('hidden');
 
-  if (APP.mode === 'ai') {
+  if (APP.mode === 'ai' && !(accounts.isAdmin() && APP.adminSandbox.godMode)) {
     const humanColor = APP.aiColor === 'w' ? 'b' : 'w';
     let restored = APP.turnHistory.pop();
     while (restored && restored.activePlayer !== humanColor && APP.turnHistory.length > 0) {
@@ -851,7 +917,9 @@ function undoPreviousCommittedTurn() {
   updateSelectionOverlay();
   SFX.play('undo');
   refreshThreatAndHUDState();
-  renderer.focusCameraOnPresent(false, false);
+  renderStackTimelineTabs();
+  renderGodPanelUI();
+  focusActiveViewOnPresent(false, false);
 }
 
 function showGameOver(badgeText, titleText, descText, hasNextScenario = false) {
@@ -897,6 +965,7 @@ function showGameOverEloBanner(ratingChange) {
 
 async function recordOutcomeIfApplicable(winnerColor) {
   if (APP.mode === 'puzzle' || APP.mode === 'lesson') return;
+  if (APP.adminSandbox.chaosUsedThisMatch) return;
   let outcome = null;
   let opponentName = 'Opponent';
   let opponentRating = 1200;
@@ -1082,7 +1151,13 @@ async function commitSubmitTurn() {
   }
   focusActiveViewOnPresent(false, false);
 
-  if (APP.mode === 'ai' && APP.mv.activePlayer === APP.aiColor) {
+  if (accounts.isAdmin() && APP.adminSandbox.aiVsAi && !APP.gameOver) {
+    scheduleTimer(() => runAdminAiVsAiStep(), 380);
+  } else if (
+    APP.mode === 'ai' &&
+    APP.mv.activePlayer === APP.aiColor &&
+    !(accounts.isAdmin() && APP.adminSandbox.godMode)
+  ) {
     runAITurn();
   }
 }
@@ -1145,6 +1220,8 @@ function runAITurn() {
 function resetMatchState() {
   clearAllTimers();
   stopClock();
+  APP.adminSandbox.aiVsAi = false;
+  APP.adminSandbox.chaosUsedThisMatch = false;
   APP.gameOver = false;
   APP.selected = null;
   APP.hoveredMove = null;
@@ -1153,6 +1230,7 @@ function resetMatchState() {
   APP.stagedHistory = [];
   APP.stagedNotations = [];
   document.getElementById('privacyOverlay').classList.add('hidden');
+  renderGodPanelUI();
 }
 
 function hideAllModals() {
@@ -1597,6 +1675,7 @@ function renderAccountAndRankUI() {
   hudBtn.className = `retro-btn px-2 py-1.5 text-[8px] ${tier.badgeClass}`;
   document.getElementById('btnAccAdminTab').classList.toggle('hidden', !accounts.isAdmin());
   document.getElementById('accAdminBadge').classList.toggle('hidden', !accounts.isAdmin());
+  renderGodPanelUI();
 
   // Backend Mode Badge
   const backendBadge = document.getElementById('accountBackendBadge');
@@ -1832,6 +1911,199 @@ async function renderAdminPanelUI() {
   } catch (err) {
     fb.textContent = err.message;
   }
+}
+
+/* ============================================================================
+ * Admin Game Sandbox ("God Panel") — Piece Painter, Chaos Powers & AI-vs-AI
+ * ============================================================================ */
+
+function setGodPanelStatus(msg) {
+  const el = document.getElementById('godPanelStatus');
+  if (el) el.textContent = msg;
+}
+
+function renderGodPanelBrushPreview() {
+  const canvas = document.getElementById('paintBrushPreview');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (APP.adminSandbox.paintPiece === 'ERASE') {
+    ctx.strokeStyle = '#fb7185';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(7, 7);
+    ctx.lineTo(25, 25);
+    ctx.moveTo(25, 7);
+    ctx.lineTo(7, 25);
+    ctx.stroke();
+    return;
+  }
+  drawSpriteToCanvas(canvas, APP.adminSandbox.paintColor, APP.adminSandbox.paintPiece, APP.theme);
+}
+
+function renderGodPanelUI() {
+  const isAdmin = accounts.isAdmin();
+  const hudBtn = document.getElementById('btnGodPanel');
+  const drawer = document.getElementById('adminGameDrawer');
+  const canvas = document.getElementById('multiverseCanvas');
+
+  if (hudBtn) hudBtn.classList.toggle('hidden', !isAdmin);
+
+  if (!isAdmin) {
+    if (drawer) drawer.classList.add('hidden');
+    if (APP.adminSandbox.aiVsAi) {
+      APP.adminSandbox.aiVsAi = false;
+      clearAllTimers();
+    }
+    APP.adminSandbox.godMode = false;
+    APP.adminSandbox.paintMode = false;
+    if (canvas) {
+      canvas.classList.remove('cursor-crosshair');
+    }
+    return;
+  }
+
+  const godBtn = document.getElementById('btnGodModeToggle');
+  if (godBtn) {
+    godBtn.textContent = APP.adminSandbox.godMode ? 'GOD MODE:ON' : 'GOD MODE:OFF';
+    godBtn.className = APP.adminSandbox.godMode
+      ? 'retro-btn bg-amber-600 text-slate-950 border-amber-300 px-2 py-1.5 text-[8px] font-bold'
+      : 'retro-btn bg-slate-800 text-slate-200 border-slate-500 px-2 py-1.5 text-[8px]';
+  }
+
+  const aiBtn = document.getElementById('btnAiVsAiToggle');
+  if (aiBtn) {
+    aiBtn.textContent = APP.adminSandbox.aiVsAi ? 'AI VS AI:ON' : 'AI VS AI:OFF';
+    aiBtn.className = APP.adminSandbox.aiVsAi
+      ? 'retro-btn bg-cyan-500 text-slate-950 border-cyan-200 px-2 py-1.5 text-[8px] font-bold'
+      : 'retro-btn bg-slate-800 text-cyan-200 border-cyan-500 px-2 py-1.5 text-[8px]';
+  }
+
+  const paintBtn = document.getElementById('btnPaintModeToggle');
+  if (paintBtn) {
+    paintBtn.textContent = APP.adminSandbox.paintMode ? 'PAINT:ON' : 'PAINT:OFF';
+    paintBtn.className = APP.adminSandbox.paintMode
+      ? 'retro-btn bg-emerald-500 text-slate-950 border-emerald-200 px-2 py-1 text-[8px] font-bold'
+      : 'retro-btn bg-slate-800 text-slate-200 border-slate-500 px-2 py-1 text-[8px]';
+  }
+
+  if (canvas) {
+    canvas.classList.toggle('cursor-crosshair', APP.adminSandbox.paintMode);
+  }
+
+  renderGodPanelBrushPreview();
+}
+
+function runAdminChaosAction(label, mutatorFn, sfxName = 'branch') {
+  if (!accounts.isAdmin() || !APP.mv) return;
+  const wasAiVsAi = APP.adminSandbox.aiVsAi;
+  if (APP.aiBusy) {
+    clearAllTimers();
+    APP.adminSandbox.aiVsAi = false;
+  }
+
+  const snapshot = APP.mv.clone();
+  const detail = mutatorFn(APP.mv);
+  if (detail === false) {
+    SFX.play('error');
+    setGodPanelStatus(`${label}: nothing to change right now.`);
+    return;
+  }
+
+  APP.gameOver = false;
+  document.getElementById('gameOverModal').classList.add('hidden');
+  APP.turnHistory.push(snapshot);
+  if (APP.turnHistory.length > 60) APP.turnHistory.shift();
+  APP.turnStartMv = APP.mv.clone();
+  APP.stagedHistory = [];
+  APP.stagedNotations = [];
+  APP.selected = null;
+  APP.hoveredMove = null;
+  APP.adminSandbox.chaosUsedThisMatch = true;
+
+  updateSelectionOverlay();
+  refreshThreatAndHUDState();
+  renderStackTimelineTabs();
+  renderGodPanelUI();
+  SFX.play(sfxName);
+  setGodPanelStatus(typeof detail === 'string' ? detail : `${label} activated!`);
+
+  if (wasAiVsAi && APP.adminSandbox.aiVsAi && !APP.gameOver) {
+    scheduleTimer(() => runAdminAiVsAiStep(), 420);
+  }
+}
+
+function runAdminAiVsAiStep() {
+  if (!accounts.isAdmin() || !APP.adminSandbox.aiVsAi || !APP.mv || APP.gameOver) {
+    APP.adminSandbox.aiVsAi = false;
+    renderGodPanelUI();
+    return;
+  }
+  if (APP.aiBusy) return;
+
+  APP.aiBusy = true;
+  APP.adminSandbox.chaosUsedThisMatch = true;
+  const sideLabel = APP.mv.activePlayer === 'w' ? 'WHITE' : 'BLACK';
+  const lvl = APP.adminSandbox.aiVsAiLevel || 3;
+  const overlay = document.getElementById('aiThinkingOverlay');
+  document.getElementById('aiThinkingLabel').textContent =
+    `AI-VS-AI: ${sideLabel} (LV.${lvl} ${AI_TIER_NAMES[lvl - 1]})`;
+  overlay.classList.remove('hidden');
+  refreshThreatAndHUDState();
+
+  scheduleTimer(() => {
+    if (!accounts.isAdmin() || !APP.adminSandbox.aiVsAi || APP.gameOver) {
+      overlay.classList.add('hidden');
+      APP.aiBusy = false;
+      renderGodPanelUI();
+      return;
+    }
+
+    const aiMoves = computeAIMoveset(APP.mv, lvl);
+    if (!aiMoves || aiMoves.length === 0) {
+      overlay.classList.add('hidden');
+      APP.aiBusy = false;
+      APP.adminSandbox.aiVsAi = false;
+      renderGodPanelUI();
+      const winnerColor = APP.mv.activePlayer === 'w' ? 'b' : 'w';
+      const inCheck = APP.currentThreats.length > 0;
+      SFX.play('win');
+      showGameOver(
+        inCheck ? 'AI-VS-AI CHECKMATE' : 'AI-VS-AI STALEMATE',
+        inCheck ? `${winnerColor === 'w' ? 'WHITE' : 'BLACK'} AI WINS!` : 'CHRONO-AI DRAW!',
+        `Spectator battle ended at Lv.${lvl} (${AI_TIER_NAMES[lvl - 1]}).`
+      );
+      return;
+    }
+
+    let idx = 0;
+    function playNextSpectatorMove() {
+      if (!accounts.isAdmin() || !APP.adminSandbox.aiVsAi || APP.gameOver) {
+        overlay.classList.add('hidden');
+        APP.aiBusy = false;
+        renderGodPanelUI();
+        return;
+      }
+      if (idx < aiMoves.length) {
+        const m = aiMoves[idx++];
+        APP.stagedHistory.push(APP.mv.clone());
+        APP.stagedNotations.push(formatMoveNotation(m));
+        applyMoveToMultiverse(APP.mv, m, true);
+        if (m.isBranch) SFX.play('branch');
+        else if (m.isParallel) SFX.play('jump');
+        else if (m.captured) SFX.play('capture');
+        else SFX.play('move');
+        refreshThreatAndHUDState();
+        renderStackTimelineTabs();
+        scheduleTimer(playNextSpectatorMove, 280);
+      } else {
+        overlay.classList.add('hidden');
+        APP.aiBusy = false;
+        commitSubmitTurn();
+      }
+    }
+    playNextSpectatorMove();
+  }, 220);
 }
 
 /* ============================================================================
@@ -2109,6 +2381,179 @@ function bindUIControls() {
   };
   document.getElementById('btnCloseLogDrawer').onclick = () => {
     document.getElementById('moveLogDrawer').classList.add('hidden');
+  };
+
+  // Admin Game Sandbox ("God Panel") Controls
+  document.getElementById('btnGodPanel').onclick = () => {
+    if (!accounts.isAdmin()) return;
+    document.getElementById('adminGameDrawer').classList.toggle('hidden');
+    renderGodPanelUI();
+    SFX.play('select');
+  };
+  document.getElementById('btnCloseGodPanel').onclick = () => {
+    document.getElementById('adminGameDrawer').classList.add('hidden');
+  };
+  document.getElementById('btnGodModeToggle').onclick = () => {
+    if (!accounts.isAdmin()) return;
+    APP.adminSandbox.godMode = !APP.adminSandbox.godMode;
+    if (APP.adminSandbox.godMode) APP.adminSandbox.chaosUsedThisMatch = true;
+    renderGodPanelUI();
+    setGodPanelStatus(
+      APP.adminSandbox.godMode
+        ? 'GOD MODE ON: You now control both White & Black turns!'
+        : 'GOD MODE OFF: Standard turn ownership restored.'
+    );
+    SFX.play('select');
+  };
+  document.getElementById('btnAiVsAiToggle').onclick = () => {
+    if (!accounts.isAdmin() || !APP.mv) return;
+    if (APP.adminSandbox.aiVsAi) {
+      APP.adminSandbox.aiVsAi = false;
+      clearAllTimers();
+      renderGodPanelUI();
+      setGodPanelStatus('AI-vs-AI battle paused. You can resume or intervene anytime!');
+      SFX.play('undo');
+      return;
+    }
+    if (APP.mode === 'puzzle' || APP.mode === 'lesson') {
+      APP.mode = '2p';
+      document.getElementById('scenarioBanner').classList.add('hidden');
+    }
+    APP.gameOver = false;
+    document.getElementById('gameOverModal').classList.add('hidden');
+    APP.adminSandbox.paintMode = false;
+    APP.adminSandbox.aiVsAi = true;
+    APP.adminSandbox.chaosUsedThisMatch = true;
+    renderGodPanelUI();
+    setGodPanelStatus(
+      `AI-vs-AI Spectator Battle started at Lv.${APP.adminSandbox.aiVsAiLevel}!`
+    );
+    SFX.play('branch');
+    runAdminAiVsAiStep();
+  };
+  document.getElementById('selectAiVsAiLevel').onchange = function () {
+    APP.adminSandbox.aiVsAiLevel = Math.max(1, Math.min(5, Number(this.value) || 3));
+    setGodPanelStatus(`AI-vs-AI tier set to Lv.${APP.adminSandbox.aiVsAiLevel} ${AI_TIER_NAMES[APP.adminSandbox.aiVsAiLevel - 1]}.`);
+  };
+  document.getElementById('btnPaintModeToggle').onclick = () => {
+    if (!accounts.isAdmin()) return;
+    APP.adminSandbox.paintMode = !APP.adminSandbox.paintMode;
+    if (APP.adminSandbox.paintMode) {
+      APP.selected = null;
+      updateSelectionOverlay();
+    }
+    renderGodPanelUI();
+    setGodPanelStatus(
+      APP.adminSandbox.paintMode
+        ? 'PAINT MODE ON: Click any square in 2D Grid or 3D Stack to paint/erase!'
+        : 'PAINT MODE OFF: Clicking boards selects pieces normally.'
+    );
+    SFX.play('select');
+  };
+  document.getElementById('selectPaintColor').onchange = function () {
+    APP.adminSandbox.paintColor = this.value === 'b' ? 'b' : 'w';
+    renderGodPanelBrushPreview();
+  };
+  document.getElementById('selectPaintPiece').onchange = function () {
+    APP.adminSandbox.paintPiece = this.value;
+    renderGodPanelBrushPreview();
+  };
+
+  document.getElementById('btnChaosSpawnWhite').onclick = () => {
+    runAdminChaosAction('Spawn White Timeline', (mv) => {
+      const b = spawnChaosTimeline(mv, 'w');
+      return b ? `Spawned parallel White timeline ${formatTimeline(b.l)} at T${b.t}!` : false;
+    });
+  };
+  document.getElementById('btnChaosSpawnBlack').onclick = () => {
+    runAdminChaosAction('Spawn Black Timeline', (mv) => {
+      const b = spawnChaosTimeline(mv, 'b');
+      return b ? `Spawned parallel Black timeline ${formatTimeline(b.l)} at T${b.t}!` : false;
+    });
+  };
+  document.getElementById('btnChaosPromoteQueens').onclick = () => {
+    runAdminChaosAction('Queen Ascension', (mv) => {
+      const count = promoteAllPawns(mv, 'both', 'Q');
+      return count > 0 ? `Promoted ${count} Pawns into Queens across playable boards!` : false;
+    }, 'win');
+  };
+  document.getElementById('btnChaosPromoteDragons').onclick = () => {
+    runAdminChaosAction('Dragon Ascension', (mv) => {
+      const count = promoteAllPawns(mv, 'both', 'D');
+      return count > 0 ? `Transformed ${count} Pawns into 4D Dragons!` : false;
+    }, 'win');
+  };
+  document.getElementById('btnChaosFairyArmy').onclick = () => {
+    runAdminChaosAction('Fairy Army', (mv) => {
+      const count = summonFairyArmy(mv);
+      return count > 0 ? `Summoned ${count} Unicorns & Dragons across the multiverse!` : false;
+    }, 'win');
+  };
+  document.getElementById('btnChaosThanosSnap').onclick = () => {
+    runAdminChaosAction('Thanos Snap', (mv) => {
+      const snapped = thanosSnap(mv);
+      return snapped > 0 ? `SNAP! Vaporized ${snapped} non-King pieces (50% wiped)!` : false;
+    }, 'capture');
+  };
+  document.getElementById('btnChaosMirror').onclick = () => {
+    runAdminChaosAction('Mirror Universe', (mv) => {
+      const n = mirrorPlayableBoards(mv);
+      return n > 0 ? `Mirrored files a↔h across ${n} playable board(s)!` : false;
+    }, 'jump');
+  };
+  document.getElementById('btnChaosShuffle').onclick = () => {
+    runAdminChaosAction('Chaos Shuffle', (mv) => {
+      const n = shufflePlayableBoards(mv);
+      return n > 0 ? `Scrambled all non-King pieces across ${n} playable board(s)!` : false;
+    }, 'jump');
+  };
+  document.getElementById('btnChaosFlipTurn').onclick = () => {
+    runAdminChaosAction('Force Flip Turn', (mv) => {
+      const next = forceFlipTurn(mv);
+      return next ? `Turn forced immediately to ${next === 'w' ? 'WHITE' : 'BLACK'}!` : false;
+    }, 'submit');
+  };
+  document.getElementById('btnChaosBoostClocks').onclick = () => {
+    if (!accounts.isAdmin()) return;
+    APP.adminSandbox.chaosUsedThisMatch = true;
+    if (APP.clockMinutes <= 0) {
+      initClock(5);
+      setGodPanelStatus('Activated 5:00 multiverse match clocks for both players!');
+    } else {
+      APP.clockSec.w += 300;
+      APP.clockSec.b += 300;
+      renderClocks();
+      setGodPanelStatus('Boosted both clocks by +5:00!');
+    }
+    SFX.play('select');
+  };
+  document.getElementById('btnChaosCrownWhite').onclick = () => {
+    if (!accounts.isAdmin() || !APP.mv) return;
+    APP.adminSandbox.aiVsAi = false;
+    APP.adminSandbox.chaosUsedThisMatch = true;
+    clearAllTimers();
+    renderGodPanelUI();
+    SFX.play('win');
+    setGodPanelStatus('Admin Decree: White crowned victorious!');
+    showGameOver(
+      'ADMIN DECREE',
+      `${(APP.playerNames.w || 'WHITE').toUpperCase()} CROWNED WINNER!`,
+      'Victory declared instantaneously via the Admin God Panel (unrated sandbox match).'
+    );
+  };
+  document.getElementById('btnChaosCrownBlack').onclick = () => {
+    if (!accounts.isAdmin() || !APP.mv) return;
+    APP.adminSandbox.aiVsAi = false;
+    APP.adminSandbox.chaosUsedThisMatch = true;
+    clearAllTimers();
+    renderGodPanelUI();
+    SFX.play('win');
+    setGodPanelStatus('Admin Decree: Black crowned victorious!');
+    showGameOver(
+      'ADMIN DECREE',
+      `${(APP.playerNames.b || 'BLACK').toUpperCase()} CROWNED WINNER!`,
+      'Victory declared instantaneously via the Admin God Panel (unrated sandbox match).'
+    );
   };
   document.getElementById('btnQuickCopyTurnCode').onclick = async () => {
     if (!APP.mv) return;
@@ -2707,6 +3152,13 @@ function bindUIControls() {
 
     if (e.key === 'v' || e.key === 'V') {
       setViewMode(APP.viewMode === 'stack3d' ? 'grid2d' : 'stack3d', true);
+      return;
+    }
+
+    if ((e.key === 'g' || e.key === 'G') && accounts.isAdmin()) {
+      document.getElementById('adminGameDrawer').classList.toggle('hidden');
+      renderGodPanelUI();
+      SFX.play('select');
       return;
     }
 
