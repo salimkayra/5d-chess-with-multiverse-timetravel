@@ -2198,6 +2198,24 @@ function bindUIControls() {
     SFX.play('undo');
   };
 
+  document.getElementById('btnDeleteOwnAccount').onclick = async () => {
+    const passInput = document.getElementById('inputDeleteAccPass');
+    const fb = document.getElementById('accDeleteFeedback');
+    fb.textContent = '';
+    try {
+      const res = await accounts.deleteOwnAccount(passInput.value);
+      passInput.value = '';
+      setAccountTab(0);
+      renderAccountAndRankUI();
+      document.getElementById('accAuthFeedback').textContent =
+        `Account '@${res.deleted}' has been permanently deleted.`;
+      SFX.play('capture');
+    } catch (err) {
+      fb.textContent = err.message;
+      SFX.play('error');
+    }
+  };
+
   document.getElementById('btnAdminRefreshAccounts').onclick = () => {
     renderAdminPanelUI();
     SFX.play('select');
