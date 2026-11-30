@@ -731,6 +731,7 @@
         <button data-acc-tab="0" class="acc-tab-btn font-pixel text-[8px] px-3 py-2 rounded-t bg-emerald-500 text-slate-950">1. ACCOUNT &amp; RANK</button>
         <button data-acc-tab="1" class="acc-tab-btn font-pixel text-[8px] px-3 py-2 rounded-t bg-slate-800 text-slate-300">2. LEADERBOARD</button>
         <button data-acc-tab="2" class="acc-tab-btn font-pixel text-[8px] px-3 py-2 rounded-t bg-slate-800 text-slate-300">3. MATCH HISTORY</button>
+        <button id="btnAccAdminTab" data-acc-tab="3" class="hidden acc-tab-btn font-pixel text-[8px] px-3 py-2 rounded-t bg-rose-900 text-rose-100">4. ADMIN</button>
       </div>
 
       <div class="p-4 overflow-y-auto space-y-4 text-sm sm:text-base">
@@ -783,7 +784,10 @@
                 <div class="flex items-center gap-3">
                   <canvas id="accAvatarCanvas" width="48" height="48" class="w-12 h-12 rounded bg-slate-800 border-2 border-emerald-400 p-1"></canvas>
                   <div>
-                    <div id="accDisplayTitle" class="font-pixel text-xs text-emerald-300">PLAYER</div>
+                    <div class="flex items-center gap-2">
+                      <span id="accDisplayTitle" class="font-pixel text-xs text-emerald-300">PLAYER</span>
+                      <span id="accAdminBadge" class="hidden px-1.5 py-0.5 rounded bg-rose-900 border border-rose-400 font-pixel text-[8px] text-rose-100">★ ADMIN</span>
+                    </div>
                     <div id="accUserSub" class="text-xs sm:text-sm text-slate-300">@username &bull; CHRONO-0000</div>
                   </div>
                 </div>
@@ -882,6 +886,19 @@
         <div id="accTabHistory" class="hidden space-y-2">
           <div class="font-pixel text-[9px] text-fuchsia-300">RECENT RATED 5D MATCHES</div>
           <div id="matchHistoryList" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
+        </div>
+
+        <!-- Tab 3: Admin Management Panel (visible only to role === 'admin') -->
+        <div id="accTabAdmin" class="hidden space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-pixel text-[9px] text-rose-300">★ ADMIN CONTROL PANEL</span>
+            <div class="flex items-center gap-2">
+              <button id="btnAdminRefreshAccounts" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-500 text-xs text-cyan-300">REFRESH</button>
+              <button id="btnAdminClearRooms" class="px-2 py-1 rounded bg-rose-900 hover:bg-rose-800 border border-rose-400 text-xs text-rose-100">CLEAR LAN ROOMS</button>
+            </div>
+          </div>
+          <div id="adminFeedback" class="text-xs text-amber-300 min-h-[1rem]"></div>
+          <div id="adminAccountsList" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
         </div>
       </div>
     </div>

@@ -1562,17 +1562,26 @@ function setTutorialTab(idx) {
  * ============================================================================ */
 
 function setAccountTab(idx) {
-  const tabs = ['accTabProfile', 'accTabLeaderboard', 'accTabHistory'];
+  const safeIdx = idx === 3 && !accounts.isAdmin() ? 0 : idx;
+  const tabs = ['accTabProfile', 'accTabLeaderboard', 'accTabHistory', 'accTabAdmin'];
   tabs.forEach((id, i) => {
-    document.getElementById(id).classList.toggle('hidden', i !== idx);
+    document.getElementById(id).classList.toggle('hidden', i !== safeIdx);
   });
   document.querySelectorAll('.acc-tab-btn').forEach((b, i) => {
-    b.className =
-      i === idx
-        ? 'acc-tab-btn font-pixel text-[8px] px-3 py-2 rounded-t bg-emerald-500 text-slate-950'
-        : 'acc-tab-btn font-pixel text-[8px] px-3 py-2 rounded-t bg-slate-800 text-slate-300 hover:bg-slate-700';
+    const isAdminTab = i === 3;
+    const hideAdmin = isAdminTab && !accounts.isAdmin();
+    b.className = `${hideAdmin ? 'hidden ' : ''}acc-tab-btn font-pixel text-[8px] px-3 py-2 rounded-t ${
+      i === safeIdx
+        ? isAdminTab
+          ? 'bg-rose-500 text-slate-950'
+          : 'bg-emerald-500 text-slate-950'
+        : isAdminTab
+          ? 'bg-rose-950 text-rose-200 hover:bg-rose-900'
+          : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+    }`;
   });
-  if (idx === 1) renderLeaderboardUI();
+  if (safeIdx === 1) renderLeaderboardUI();
+  if (safeIdx === 3) renderAdminPanelUI();
 }
 
 function renderAccountAndRankUI() {
@@ -1583,8 +1592,11 @@ function renderAccountAndRankUI() {
   // Top HUD Account & Rank Pill
   const hudBtn = document.getElementById('btnAccount');
   const shortName = (player.isGuest ? 'GUEST' : player.displayName).slice(0, 10).toUpperCase();
-  hudBtn.textContent = `${tier.icon} ${player.rating} • ${shortName}`;
+  const adminPrefix = accounts.isAdmin() ? '★ ' : '';
+  hudBtn.textContent = `${adminPrefix}${tier.icon} ${player.rating} • ${shortName}`;
   hudBtn.className = `retro-btn px-2 py-1.5 text-[8px] ${tier.badgeClass}`;
+  document.getElementById('btnAccAdminTab').classList.toggle('hidden', !accounts.isAdmin());
+  document.getElementById('accAdminBadge').classList.toggle('hidden', !accounts.isAdmin());
 
   // Backend Mode Badge
   const backendBadge = document.getElementById('accountBackendBadge');
@@ -1706,6 +1718,117 @@ async function renderLeaderboardUI() {
     `;
     tbody.appendChild(tr);
   });
+}
+
+async function renderAdminPanelUI() {
+  const listEl = document.getElementById('adminAccountsList');
+  const fb = document.getElementById('adminFeedback');
+  if (!accounts.isAdmin()) {
+    listEl.innerHTML = '';
+    return;
+  }
+  try {
+    const all = await accounts.adminListAccounts();
+    const me = accounts.getActivePlayer();
+    listEl.innerHTML = '';
+    if (all.length === 0) {
+      listEl.innerHTML = '<div class="text-xs text-slate-400 italic">No registered accounts found.</div>';
+      return;
+    }
+    all.forEach((acc) => {
+      const isSelf = acc.username.toLowerCase() === me.username.toLowerCase();
+      const row = document.createElement('div');
+      row.className = 'p-2.5 rounded bg-slate-900/85 border border-slate-700 flex flex-wrap items-center justify-between gap-2 text-xs';
+
+      const info = document.createElement('div');
+      info.innerHTML = `
+        <div class="font-bold text-slate-100">${acc.displayName} <span class="text-slate-400">@${acc.username}</span> ${acc.role === 'admin' ? '<span class="px-1 py-0.5 rounded bg-rose-900 text-rose-100 text-[10px]">ADMIN</span>' : ''}</div>
+        <div class="text-slate-400">${acc.wins}W-${acc.losses}L-${acc.draws}D &bull; Code: ${acc.friendCode}</div>
+      `;
+
+      const controls = document.createElement('div');
+      controls.className = 'flex flex-wrap items-center gap-1.5';
+
+      const eloInput = document.createElement('input');
+      eloInput.type = 'number';
+      eloInput.min = '400';
+      eloInput.max = '4000';
+      eloInput.value = String(acc.rating);
+      eloInput.className = 'w-20 px-1.5 py-1 rounded bg-slate-800 border border-slate-600 text-amber-300 font-bold';
+
+      const roleSelect = document.createElement('select');
+      roleSelect.className = 'px-1.5 py-1 rounded bg-slate-800 border border-slate-600 text-slate-100';
+      roleSelect.innerHTML = '<option value="user">user</option><option value="admin">admin</option>';
+      roleSelect.value = acc.role || 'user';
+      roleSelect.disabled = isSelf;
+
+      const saveBtn = document.createElement('button');
+      saveBtn.className = 'px-2 py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-white border border-emerald-400';
+      saveBtn.textContent = 'SAVE';
+      saveBtn.onclick = async () => {
+        try {
+          await accounts.adminUpdateAccount({
+            username: acc.username,
+            rating: Number(eloInput.value),
+            role: roleSelect.value
+          });
+          fb.textContent = `Updated @${acc.username} (Elo ${eloInput.value}, role ${roleSelect.value}).`;
+          renderAccountAndRankUI();
+          renderAdminPanelUI();
+          SFX.play('submit');
+        } catch (err) {
+          fb.textContent = err.message;
+          SFX.play('error');
+        }
+      };
+
+      const resetBtn = document.createElement('button');
+      resetBtn.className = 'px-2 py-1 rounded bg-amber-800 hover:bg-amber-700 text-amber-100 border border-amber-500';
+      resetBtn.textContent = 'RESET';
+      resetBtn.onclick = async () => {
+        try {
+          await accounts.adminUpdateAccount({
+            username: acc.username,
+            rating: 1200,
+            role: roleSelect.value,
+            resetStats: true
+          });
+          fb.textContent = `Reset stats for @${acc.username} to 1200 Elo.`;
+          renderAccountAndRankUI();
+          renderAdminPanelUI();
+          SFX.play('undo');
+        } catch (err) {
+          fb.textContent = err.message;
+          SFX.play('error');
+        }
+      };
+
+      controls.append(eloInput, roleSelect, saveBtn, resetBtn);
+
+      if (!isSelf) {
+        const delBtn = document.createElement('button');
+        delBtn.className = 'px-2 py-1 rounded bg-rose-900 hover:bg-rose-800 text-rose-100 border border-rose-500';
+        delBtn.textContent = 'DEL';
+        delBtn.onclick = async () => {
+          try {
+            await accounts.adminDeleteAccount(acc.username);
+            fb.textContent = `Deleted account @${acc.username}.`;
+            renderAdminPanelUI();
+            SFX.play('capture');
+          } catch (err) {
+            fb.textContent = err.message;
+            SFX.play('error');
+          }
+        };
+        controls.appendChild(delBtn);
+      }
+
+      row.append(info, controls);
+      listEl.appendChild(row);
+    });
+  } catch (err) {
+    fb.textContent = err.message;
+  }
 }
 
 /* ============================================================================
@@ -2070,8 +2193,25 @@ function bindUIControls() {
 
   document.getElementById('btnLogoutAccount').onclick = async () => {
     await accounts.logout();
+    setAccountTab(0);
     renderAccountAndRankUI();
     SFX.play('undo');
+  };
+
+  document.getElementById('btnAdminRefreshAccounts').onclick = () => {
+    renderAdminPanelUI();
+    SFX.play('select');
+  };
+  document.getElementById('btnAdminClearRooms').onclick = async () => {
+    const fb = document.getElementById('adminFeedback');
+    try {
+      const res = await accounts.adminClearLanRooms();
+      fb.textContent = `Cleared ${res.cleared || 0} active LAN room(s).`;
+      SFX.play('submit');
+    } catch (err) {
+      fb.textContent = err.message;
+      SFX.play('error');
+    }
   };
 
   document.getElementById('btnAccSaveProfile').onclick = async () => {

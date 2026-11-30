@@ -196,6 +196,10 @@ export class AccountManager {
     return Boolean(this.currentAccount);
   }
 
+  isAdmin() {
+    return Boolean(this.currentAccount && this.currentAccount.role === 'admin');
+  }
+
   getBackendMode() {
     return this.serverAvailable ? 'server' : 'local';
   }
@@ -204,12 +208,14 @@ export class AccountManager {
     if (this.currentAccount) {
       return {
         ...this.currentAccount,
+        role: this.currentAccount.role || 'user',
         isGuest: false,
         tier: getRankTier(this.currentAccount.rating)
       };
     }
     return {
       ...this.guestState,
+      role: 'guest',
       isGuest: true,
       tier: getRankTier(this.guestState.rating)
     };
@@ -258,12 +264,14 @@ export class AccountManager {
 
     const salt = randomHex(16);
     const pwHash = await hashSaltedPassword(cleanPass, salt);
+    const isFirstLocal = this._vault.accounts.length === 0;
     const record = {
       id: Date.now(),
       username: cleanUser,
       displayName: cleanDisplay,
-      friendCode: String(friendCode || '').trim().toUpperCase() || generateFriendCode('CHRONO'),
+      friendCode: String(friendCode || '').trim().toUpperCase() || generateFriendCode(isFirstLocal ? 'ADMIN' : 'CHRONO'),
       avatarPiece: avatarPiece || 'N',
+      role: isFirstLocal ? 'admin' : 'user',
       salt,
       pwHash,
       rating: STARTING_RATING,
@@ -480,5 +488,112 @@ export class AccountManager {
       localAccounts.push({ ...this.guestState });
     }
     return buildRankedLeaderboard(localAccounts, includeAI);
+  }
+
+  /* ---------------------- Admin Management Operations ---------------------- */
+
+  async adminListAccounts() {
+    if (!this.isAdmin()) throw new Error('Admin privileges required.');
+    if (this.serverAvailable && this.token && typeof fetch === 'function') {
+      const resp = await fetch('/api/admin/accounts', {
+        headers: { Authorization: `Bearer ${this.token}` },
+        cache: 'no-store'
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || 'Could not load accounts.');
+      return data.accounts || [];
+    }
+    return this._vault.accounts.map((a) => stripSecrets(a));
+  }
+
+  async adminUpdateAccount({ username, rating, role, resetStats = false }) {
+    if (!this.isAdmin()) throw new Error('Admin privileges required.');
+    if (this.serverAvailable && this.token && typeof fetch === 'function') {
+      const resp = await fetch('/api/admin/accounts/update', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.token}`
+        },
+        body: JSON.stringify({ username, rating, role, resetStats })
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || 'Could not update account.');
+      if (data.account && this.currentAccount && data.account.username.toLowerCase() === this.currentAccount.username.toLowerCase()) {
+        this.currentAccount = { ...this.currentAccount, ...data.account };
+        this._emit();
+      }
+      return data.account;
+    }
+
+    const record = this._vault.accounts.find(
+      (a) => a.username.toLowerCase() === String(username || '').toLowerCase()
+    );
+    if (!record) throw new Error(`Account '${username}' not found.`);
+    if (record.username.toLowerCase() === this.currentAccount.username.toLowerCase() && role && role !== 'admin') {
+      throw new Error('You cannot demote your own active admin account.');
+    }
+    if (rating !== undefined) {
+      const clamped = Math.max(400, Math.min(4000, Math.round(Number(rating) || STARTING_RATING)));
+      record.rating = clamped;
+      record.peakRating = resetStats ? clamped : Math.max(record.peakRating || clamped, clamped);
+    }
+    if (role === 'admin' || role === 'user') record.role = role;
+    if (resetStats) {
+      record.wins = 0;
+      record.losses = 0;
+      record.draws = 0;
+      record.streak = 0;
+      record.bestStreak = 0;
+      record.matchHistory = [];
+    }
+    this._saveVault();
+    if (record.username.toLowerCase() === this.currentAccount.username.toLowerCase()) {
+      this.currentAccount = stripSecrets(record);
+      this._emit();
+    }
+    return stripSecrets(record);
+  }
+
+  async adminDeleteAccount(username) {
+    if (!this.isAdmin()) throw new Error('Admin privileges required.');
+    if (this.serverAvailable && this.token && typeof fetch === 'function') {
+      const resp = await fetch('/api/admin/accounts/delete', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.token}`
+        },
+        body: JSON.stringify({ username })
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || 'Could not delete account.');
+      return data;
+    }
+    const clean = String(username || '').toLowerCase();
+    if (clean === this.currentAccount.username.toLowerCase()) {
+      throw new Error('You cannot delete your own active admin account.');
+    }
+    this._vault.accounts = this._vault.accounts.filter((a) => a.username.toLowerCase() !== clean);
+    this._saveVault();
+    return { ok: true, deleted: username };
+  }
+
+  async adminClearLanRooms() {
+    if (!this.isAdmin()) throw new Error('Admin privileges required.');
+    if (!this.serverAvailable || !this.token || typeof fetch !== 'function') {
+      return { ok: true, cleared: 0 };
+    }
+    const resp = await fetch('/api/admin/rooms/clear', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${this.token}`
+      },
+      body: '{}'
+    });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || 'Could not clear rooms.');
+    return data;
   }
 }
