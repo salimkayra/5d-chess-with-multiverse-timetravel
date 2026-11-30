@@ -84,6 +84,7 @@ def test_required_project_files_exist() -> None:
         "js/multiplayer.js",
         "js/app.js",
         "scripts/serve.py",
+        "scripts/create_admin.py",
         "requirements.txt",
         "pyproject.toml",
         "package.json",
@@ -374,3 +375,81 @@ def test_sqlite_accounts_auth_and_ranked_leaderboard_api() -> None:
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_admin_authorization_and_management_api() -> None:
+    from serve import AccountStore  # noqa: E402
+
+    store = AccountStore(":memory:")
+    store.create_or_update_admin("root_admin", "adminpass99", "Root Admin", "K")
+
+    server = create_server(host="127.0.0.1", port=0, directory=ROOT, account_store=store)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base_url = f"http://127.0.0.1:{server.server_port}"
+
+    try:
+        # Regular user gets 403 Forbidden on admin routes
+        st, reg = _json_request(
+            base_url,
+            "/api/auth/register",
+            {"username": "normal_user", "password": "userpass", "displayName": "Normal"},
+        )
+        assert st == 201 and reg["account"]["role"] == "user"
+        user_tok = reg["token"]
+
+        st, _ = _json_request(base_url, "/api/admin/accounts", token=user_tok)
+        assert st == 403
+
+        # Admin logs in and manages accounts & rooms
+        st, adm_login = _json_request(
+            base_url,
+            "/api/auth/login",
+            {"username": "root_admin", "password": "adminpass99"},
+        )
+        assert st == 200 and adm_login["account"]["role"] == "admin"
+        adm_tok = adm_login["token"]
+
+        st, listed = _json_request(base_url, "/api/admin/accounts", token=adm_tok)
+        assert st == 200 and len(listed["accounts"]) == 2
+
+        st, updated = _json_request(
+            base_url,
+            "/api/admin/accounts/update",
+            {"username": "normal_user", "rating": 1850, "role": "admin"},
+            token=adm_tok,
+        )
+        assert st == 200 and updated["account"]["rating"] == 1850 and updated["account"]["role"] == "admin"
+
+        # Admin cannot demote or delete own active account
+        st, _ = _json_request(
+            base_url,
+            "/api/admin/accounts/update",
+            {"username": "root_admin", "rating": 1500, "role": "user"},
+            token=adm_tok,
+        )
+        assert st == 400
+        st, _ = _json_request(
+            base_url,
+            "/api/admin/accounts/delete",
+            {"username": "root_admin"},
+            token=adm_tok,
+        )
+        assert st == 400
+
+        # Admin can delete another account & clear LAN rooms
+        st, deleted = _json_request(
+            base_url,
+            "/api/admin/accounts/delete",
+            {"username": "normal_user"},
+            token=adm_tok,
+        )
+        assert st == 200 and deleted["deleted"] == "normal_user"
+
+        st, cleared = _json_request(base_url, "/api/admin/rooms/clear", {}, token=adm_tok)
+        assert st == 200 and cleared["ok"] is True
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+        store.close()
