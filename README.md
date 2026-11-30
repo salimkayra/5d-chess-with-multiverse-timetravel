@@ -82,27 +82,34 @@ Additional authentic 5D features:
 - Custom P1 & P2 player names (or launch directly against anyone in your Friends list)
 - **Smart Auto-Submit** (`AUTO:ON`), **180° Flip-for-Black** (`FLIP B:ON`), optional **Pass-Device Privacy Curtain**, optional **Match Clocks** (Unlimited / 5m / 10m / 15m), and **Dual Undo** (`UNDO STAGED` + `UNDO TURN`).
 
-### 2. Friends & Challenge-a-Friend System (`FRIENDS`)
+### 2. Account System & 8-Tier Elo Rank Ladder (`♞ 1200 • GUEST`)
+- **Dual-Mode Accounts:**
+  - On **`localhost:8000` (`scripts/serve.py`)**, accounts, salted PBKDF2 passwords, session tokens, match history, and the global LAN leaderboard persist in a local SQLite database (`data/accounts.db`, gitignored).
+  - On **GitHub Pages** (static hosting), accounts automatically use a salted multi-account **Browser Account Vault** (`localStorage`) so Sign Up, Sign In, Switch Account, Rank Progression, and Leaderboard work with zero backend required.
+- **8 Multiverse Rank Tiers & Elo Math:** Start at **`1200 Elo (Chrono Knight)`** and climb through *Novice Pawn* (`<1000`), *Time Apprentice* (`1000+`), *Chrono Knight* (`1150+`), *Paradox Bishop* (`1300+`), *Timeline Rook* (`1450+`), *Multiverse Unicorn* (`1600+`), *Quantum Dragon* (`1800+`), and *5D Grandmaster* (`2000+`).
+- **Rated Matches & Leaderboard:** Play rated games against all 5 Chrono-AI tiers (`850`–`1980` Elo), Live Multiplayer opponents, or optional **Rated 2P** matches, with post-match Elo delta/promotion banners, win streaks, and full Match History.
+
+### 3. Friends & Challenge-a-Friend System (`FRIENDS`)
 - Customize your display name, piece avatar, and auto-generated **Friend Code** (e.g., `CHRONO-7K2P`)
 - Add, search, and manage friends with persistent head-to-head **W / L / D** records
 - **Challenge a Friend:** Choose opponent, variant, side, and custom taunt/message to generate a shareable **`#challenge=...` invite link** (and automatically open a live LAN room when running on `localhost:8000`!). Friends opening your link see an incoming **Accept / Decline** challenge popup.
 
-### 3. Multiplayer System (`MULTIPLAYER`)
+### 4. Multiplayer System (`MULTIPLAYER`)
 Supports **4 live & async transports** depending on your setup:
 1. **Localhost / LAN Live Rooms (`localhost:8000`):** Powered by `scripts/serve.py` (`/api/rooms`). Click **HOST LIVE ROOM** to get a 6-character room code and invite URL (`http://localhost:8000/?room=XXXXXX`), with real-time turn sync, room chat, and 1-click rematch.
 2. **Multi-Tab Sync (`TAB-SYNC`):** Uses `BroadcastChannel` to play live across two browser tabs with zero server required (works on GitHub Pages too).
 3. **Direct P2P WebRTC (Serverless):** Copy/paste Offer & Answer handshake codes for real-time peer-to-peer 5D chess directly on static GitHub Pages.
 4. **Async Play-by-Link / Turn Codes:** Click **SHARE TURN** in the log drawer or Multiplayer modal to copy a compact `#turn=...` link containing the entire multiverse state.
 
-### 4. Singleplayer vs Chrono-AI (5 Difficulty Tiers)
-Play as White or Black in any variant against 5 distinct AI tiers:
-1. **Lv.1 Novice** — Gentle spatial moves & light captures
-2. **Lv.2 Apprentice** — Opportunistic parallel jumps & trades
-3. **Lv.3 Tactician** — Guards Kings & respects the +1 active timeline rule
-4. **Lv.4 Chronomancer** — Hunts historical Kings & 4D timeline forks
-5. **Lv.5 Overlord** — Multi-board beam search & lethal chrono-snipes
+### 5. Singleplayer vs Chrono-AI (5 Rated Difficulty Tiers)
+Play as White or Black in any variant against 5 rated AI tiers:
+1. **Lv.1 Novice (850 Elo)** — Gentle spatial moves & light captures
+2. **Lv.2 Apprentice (1150 Elo)** — Opportunistic parallel jumps & trades
+3. **Lv.3 Tactician (1400 Elo)** — Guards Kings & respects the +1 active timeline rule
+4. **Lv.4 Chronomancer (1680 Elo)** — Hunts historical Kings & 4D timeline forks
+5. **Lv.5 Overlord (1980 Elo)** — Multi-board beam search & lethal chrono-snipes
 
-### 5. Interactive Tutorial & 5D Tactical Puzzles (`TUTORIAL`)
+### 6. Interactive Tutorial & 5D Tactical Puzzles (`TUTORIAL`)
 - **5-Tab Rulebook:** Multiverse Grid, 4D Pieces, The Present & +1 Rule, Past Checks, and 5D Fairy Pieces & Modes
 - **5 Hands-On Guided Lessons:** Spatial Moves, Time-Travel Branching, Parallel Cross-Timeline Jumps, Past-King Chrono Snipes, and 5D Fairy Unicorn 3-Axis Snipes
 - **4 Curated 5D Puzzles:** *#1 Chrono Snipe*, *#2 Parallel Assault*, *#3 Quantum Knight*, and *#4 Reversal of Fate (Softmate Escape)*
