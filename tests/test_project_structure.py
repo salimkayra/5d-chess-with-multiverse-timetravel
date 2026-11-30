@@ -371,6 +371,23 @@ def test_sqlite_accounts_auth_and_ranked_leaderboard_api() -> None:
         assert st == 401
         st, relog = _json_request(base_url, "/api/auth/login", {"username": "kayra", "password": "secret123"})
         assert st == 200 and relog["account"]["rating"] == rep["account"]["rating"]
+        relog_tok = relog["token"]
+
+        # Self-service account deletion requires auth & correct password
+        st, _ = _json_request(base_url, "/api/auth/delete", {"password": "secret123"})
+        assert st == 401
+        st, _ = _json_request(base_url, "/api/auth/delete", {"password": "wrong"}, token=relog_tok)
+        assert st == 403
+        st, deleted = _json_request(base_url, "/api/auth/delete", {"password": "secret123"}, token=relog_tok)
+        assert st == 200 and deleted["ok"] is True and deleted["deleted"] == "kayra"
+
+        # Session invalidated & account removed from login and leaderboard
+        st, _ = _json_request(base_url, "/api/auth/me", token=relog_tok)
+        assert st == 401
+        st, _ = _json_request(base_url, "/api/auth/login", {"username": "kayra", "password": "secret123"})
+        assert st == 401
+        st, lb_after = _json_request(base_url, "/api/leaderboard")
+        assert st == 200 and not any(a["username"] == "kayra" for a in lb_after["accounts"])
     finally:
         server.shutdown()
         server.server_close()

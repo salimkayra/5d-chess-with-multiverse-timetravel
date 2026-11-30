@@ -552,5 +552,15 @@ def test_elo_ranking_tiers_and_local_account_vault() -> None:
         const lb = await am.fetchLeaderboard(true);
         assert.ok(lb.some(r => r.username === 'time_lord'));
         assert.ok(lb.some(r => r.isAI));
+
+        // Self-service account deletion requires matching password
+        await assert.rejects(() => am.deleteOwnAccount('wrong_pw'), /Incorrect password/);
+        const delRes = await am.deleteOwnAccount('pass999');
+        assert.equal(delRes.ok, true);
+        assert.equal(delRes.deleted, 'time_lord');
+        assert.equal(am.isSignedIn(), false);
+        await assert.rejects(() => am.login({ username: 'time_lord', password: 'pass999' }), /Invalid/);
+        const lbAfter = await am.fetchLeaderboard(false);
+        assert.equal(lbAfter.some(r => r.username === 'time_lord'), false);
         """
     )
