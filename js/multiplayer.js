@@ -165,6 +165,7 @@ export class MultiplayerClient {
         hostSide,
         hostName: profile?.name || 'Host',
         hostCode: profile?.code || '',
+        hostRating: profile?.rating || 1200,
         initialState
       })
     });
@@ -192,7 +193,8 @@ export class MultiplayerClient {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         guestName: profile?.name || 'Guest',
-        guestCode: profile?.code || ''
+        guestCode: profile?.code || '',
+        guestRating: profile?.rating || 1200
       })
     });
     const data = await resp.json();

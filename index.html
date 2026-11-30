@@ -59,6 +59,9 @@
       <button id="btnThemeCycle" class="retro-btn bg-fuchsia-900 text-fuchsia-100 border-fuchsia-400 px-2 py-1.5 text-[8px]" title="Switch graphic style: 8-Bit, Realistic, or Sketch">
         STYLE:8-BIT
       </button>
+      <button id="btnAccount" class="retro-btn bg-emerald-950 text-emerald-200 border-emerald-400 px-2 py-1.5 text-[8px]" title="Account, Elo Rank & Leaderboard">
+        ♞ 1200 • GUEST
+      </button>
       <button id="btnFriends" class="retro-btn bg-sky-900 text-sky-100 border-sky-400 px-2 py-1.5 text-[8px]" title="Friends List & Challenge Friends">
         FRIENDS
       </button>
@@ -335,35 +338,47 @@
             <button id="btnTogglePrivacyCurtain" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-500 text-xs text-slate-200">
               PASS CURTAIN: OFF
             </button>
+            <button id="btnToggleRated2P" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-500 text-xs text-slate-200" title="Count 2P Pass & Play outcomes toward your Elo rating">
+              RATED 2P: OFF
+            </button>
           </div>
         </div>
 
-        <!-- 2. Friends, Challenges & Live Multiplayer Quick Access -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <!-- 2. Account/Rank, Friends, Challenges & Live Multiplayer Quick Access -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="p-3 rounded-lg bg-emerald-950/35 border-2 border-emerald-400 flex flex-col justify-between gap-2">
+            <div>
+              <div class="font-pixel text-[10px] text-emerald-300">2. ACCOUNT &amp; ELO RANK</div>
+              <p class="text-sm text-slate-300 mt-1">Sign up or sign in, climb 8 multiverse rank tiers to 5D Grandmaster, and check the Leaderboard!</p>
+            </div>
+            <button id="btnOpenAccountFromMenu" class="retro-btn bg-emerald-700 text-white border-emerald-300 px-3 py-2 text-[8px] self-start">
+              ACCOUNT &amp; RANKS
+            </button>
+          </div>
           <div class="p-3 rounded-lg bg-sky-950/35 border-2 border-sky-400 flex flex-col justify-between gap-2">
             <div>
-              <div class="font-pixel text-[10px] text-sky-300">2. FRIENDS &amp; CHALLENGE SYSTEM</div>
-              <p class="text-sm text-slate-300 mt-1">Manage your Friend Code, add friends, track W/L/D rivalries, and send shareable Challenge Invites!</p>
+              <div class="font-pixel text-[10px] text-sky-300">3. FRIENDS &amp; CHALLENGES</div>
+              <p class="text-sm text-slate-300 mt-1">Manage your Friend Code, add friends, track W/L/D rivalries, and send Challenge Invites!</p>
             </div>
             <button id="btnOpenFriendsFromMenu" class="retro-btn bg-sky-700 text-white border-sky-300 px-3 py-2 text-[8px] self-start">
-              OPEN FRIENDS &amp; CHALLENGES
+              FRIENDS &amp; CHALLENGES
             </button>
           </div>
           <div class="p-3 rounded-lg bg-violet-950/35 border-2 border-violet-400 flex flex-col justify-between gap-2">
             <div>
-              <div class="font-pixel text-[10px] text-violet-300">3. MULTIPLAYER LOBBY</div>
-              <p class="text-sm text-slate-300 mt-1">Host or join live LAN rooms on localhost:8000, sync across tabs, connect peer-to-peer (WebRTC), or share Turn Codes!</p>
+              <div class="font-pixel text-[10px] text-violet-300">4. MULTIPLAYER LOBBY</div>
+              <p class="text-sm text-slate-300 mt-1">Host or join live LAN rooms on localhost:8000, sync across tabs, P2P WebRTC, or Turn Codes!</p>
             </div>
             <button id="btnOpenMpFromMenu" class="retro-btn bg-violet-700 text-white border-violet-300 px-3 py-2 text-[8px] self-start">
-              OPEN MULTIPLAYER LOBBY
+              MULTIPLAYER LOBBY
             </button>
           </div>
         </div>
 
-        <!-- 4. Singleplayer vs Chrono-AI (5 Difficulty Tiers) -->
+        <!-- 5. Singleplayer vs Chrono-AI (5 Difficulty Tiers — Rated!) -->
         <div>
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <span class="font-pixel text-[10px] text-amber-300">4. VS CHRONO-AI (5 DIFFICULTY TIERS)</span>
+            <span class="font-pixel text-[10px] text-amber-300">5. VS CHRONO-AI (5 RATED ELO TIERS)</span>
             <button id="btnToggleHumanSide" class="px-2.5 py-0.5 rounded bg-indigo-950 hover:bg-indigo-900 border border-indigo-400 text-xs sm:text-sm text-indigo-200">
               PLAY AS: WHITE (P1)
             </button>
@@ -371,22 +386,27 @@
           <div class="grid grid-cols-1 sm:grid-cols-5 gap-2">
             <button data-ai-level="1" class="ai-level-btn retro-btn bg-slate-800 hover:bg-indigo-900 p-2.5 text-left flex flex-col justify-between border-emerald-500">
               <span class="font-pixel text-[8px] text-emerald-300">LV.1 NOVICE</span>
+              <span class="text-xs text-emerald-200 font-bold mt-0.5">850 ELO</span>
               <span class="font-retro text-sm text-slate-300 mt-1 leading-tight">Gentle spatial moves &amp; light captures.</span>
             </button>
             <button data-ai-level="2" class="ai-level-btn retro-btn bg-slate-800 hover:bg-indigo-900 p-2.5 text-left flex flex-col justify-between border-cyan-400">
               <span class="font-pixel text-[8px] text-cyan-300">LV.2 APPRENTICE</span>
+              <span class="text-xs text-cyan-200 font-bold mt-0.5">1150 ELO</span>
               <span class="font-retro text-sm text-slate-200 mt-1 leading-tight">Opportunistic jumps &amp; piece trades.</span>
             </button>
             <button data-ai-level="3" class="ai-level-btn retro-btn bg-slate-800 hover:bg-indigo-900 p-2.5 text-left flex flex-col justify-between border-sky-400">
               <span class="font-pixel text-[8px] text-sky-300">LV.3 TACTICIAN</span>
+              <span class="text-xs text-sky-200 font-bold mt-0.5">1400 ELO</span>
               <span class="font-retro text-sm text-slate-300 mt-1 leading-tight">Guards Kings &amp; respects +1 active rule.</span>
             </button>
             <button data-ai-level="4" class="ai-level-btn retro-btn bg-slate-800 hover:bg-indigo-900 p-2.5 text-left flex flex-col justify-between border-fuchsia-400">
               <span class="font-pixel text-[8px] text-fuchsia-300">LV.4 CHRONOMANCER</span>
+              <span class="text-xs text-fuchsia-200 font-bold mt-0.5">1680 ELO</span>
               <span class="font-retro text-sm text-slate-300 mt-1 leading-tight">Hunts past-Kings &amp; 4D timeline forks.</span>
             </button>
             <button data-ai-level="5" class="ai-level-btn retro-btn bg-slate-800 hover:bg-indigo-900 p-2.5 text-left flex flex-col justify-between border-amber-400">
               <span class="font-pixel text-[8px] text-amber-300">LV.5 OVERLORD</span>
+              <span class="text-xs text-amber-200 font-bold mt-0.5">1980 ELO</span>
               <span class="font-retro text-sm text-slate-300 mt-1 leading-tight">Multi-board beam search &amp; lethal snipes.</span>
             </button>
           </div>
@@ -683,11 +703,186 @@
       </div>
       <h3 id="gameOverTitle" class="font-pixel text-sm sm:text-base text-amber-300 leading-snug">P1 WHITE WINS!</h3>
       <p id="gameOverDesc" class="text-base sm:text-lg text-slate-200 leading-snug"></p>
+      <div id="gameOverEloBox" class="hidden p-2.5 rounded-lg bg-slate-900/90 border border-amber-400/80 space-y-1">
+        <div id="gameOverEloDelta" class="font-pixel text-[10px] text-emerald-300">ELO: 1200 → 1228 (+28)</div>
+        <div id="gameOverRankNote" class="text-xs sm:text-sm text-amber-200">Chrono Knight</div>
+      </div>
       <div class="flex flex-wrap items-center justify-center gap-2 pt-2">
         <button id="btnGameOverInspect" class="retro-btn bg-slate-700 text-white border-slate-400 px-3 py-2 text-[8px]">INSPECT</button>
         <button id="btnNextScenario" class="hidden retro-btn bg-fuchsia-600 text-white border-fuchsia-300 px-3 py-2 text-[8px]">NEXT &raquo;</button>
         <button id="btnQuickRematch2P" class="retro-btn bg-emerald-600 text-slate-950 border-emerald-300 px-3 py-2 text-[8px] font-bold">REMATCH</button>
         <button id="btnGameOverMenu" class="retro-btn bg-indigo-700 text-white border-indigo-400 px-3 py-2 text-[8px]">MODES</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 8: ACCOUNT SYSTEM & RANKED ELO LADDER ================= -->
+  <div id="accountModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-sm">
+    <div class="retro-panel w-full max-w-3xl max-h-[92dvh] flex flex-col overflow-hidden border-emerald-400">
+      <div class="flex items-center justify-between px-4 py-3 bg-[#162040] border-b-2 border-emerald-500/70">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="font-pixel text-xs sm:text-sm text-emerald-300">ACCOUNT &amp; RANKED LADDER</h2>
+          <span id="accountBackendBadge" class="px-2 py-0.5 rounded text-xs bg-slate-800 border border-slate-500 text-cyan-300">BROWSER VAULT</span>
+        </div>
+        <button id="btnCloseAccount" class="retro-btn bg-slate-800 text-white border-slate-500 px-2.5 py-1 text-[9px]">CLOSE</button>
+      </div>
+
+      <div class="flex flex-wrap gap-1 px-4 pt-3 bg-[#101528] border-b border-slate-700">
+        <button data-acc-tab="0" class="acc-tab-btn font-pixel text-[8px] px-3 py-2 rounded-t bg-emerald-500 text-slate-950">1. ACCOUNT &amp; RANK</button>
+        <button data-acc-tab="1" class="acc-tab-btn font-pixel text-[8px] px-3 py-2 rounded-t bg-slate-800 text-slate-300">2. LEADERBOARD</button>
+        <button data-acc-tab="2" class="acc-tab-btn font-pixel text-[8px] px-3 py-2 rounded-t bg-slate-800 text-slate-300">3. MATCH HISTORY</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-4 text-sm sm:text-base">
+        <!-- Tab 0: Auth / Profile & Rank Progress -->
+        <div id="accTabProfile" class="space-y-4">
+          <!-- Guest / Auth Forms -->
+          <div id="accGuestAuthView" class="space-y-4">
+            <div class="p-3 rounded-lg bg-slate-900/75 border border-slate-700 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="font-pixel text-[9px] text-amber-300">PLAYING AS GUEST</div>
+                <div id="accGuestSummary" class="text-xs sm:text-sm text-slate-300 mt-0.5">Session Rating: 1200 Elo (Chrono Knight). Create a free account to save your Elo &amp; join the Leaderboard!</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <!-- Sign In -->
+              <div class="p-3.5 rounded-lg bg-slate-900/80 border border-cyan-500/60 space-y-2.5">
+                <div class="font-pixel text-[9px] text-cyan-300">SIGN IN</div>
+                <input id="inputLoginUser" type="text" maxlength="20" placeholder="Username" class="w-full px-2.5 py-1.5 rounded bg-slate-800 border border-slate-600 text-slate-100 text-sm" />
+                <input id="inputLoginPass" type="password" maxlength="64" placeholder="Password" class="w-full px-2.5 py-1.5 rounded bg-slate-800 border border-slate-600 text-slate-100 text-sm" />
+                <button id="btnLoginSubmit" class="w-full retro-btn bg-cyan-700 text-white border-cyan-300 px-3 py-2 text-[8px]">SIGN IN</button>
+              </div>
+
+              <!-- Create Account -->
+              <div class="p-3.5 rounded-lg bg-slate-900/80 border border-emerald-500/60 space-y-2.5">
+                <div class="font-pixel text-[9px] text-emerald-300">CREATE ACCOUNT</div>
+                <input id="inputRegUser" type="text" maxlength="20" placeholder="Username (3-20 chars, e.g. kayra_5d)" class="w-full px-2.5 py-1.5 rounded bg-slate-800 border border-slate-600 text-slate-100 text-sm" />
+                <input id="inputRegDisplay" type="text" maxlength="24" placeholder="Display Name (optional)" class="w-full px-2.5 py-1.5 rounded bg-slate-800 border border-slate-600 text-slate-100 text-sm" />
+                <div class="grid grid-cols-2 gap-2">
+                  <input id="inputRegPass" type="password" maxlength="64" placeholder="Password (min 4)" class="px-2.5 py-1.5 rounded bg-slate-800 border border-slate-600 text-slate-100 text-sm" />
+                  <select id="selectRegAvatar" class="px-2 py-1.5 rounded bg-slate-800 border border-slate-600 text-slate-100 text-xs sm:text-sm">
+                    <option value="N">Knight Avatar</option>
+                    <option value="Q">Queen Avatar</option>
+                    <option value="K">King Avatar</option>
+                    <option value="R">Rook Avatar</option>
+                    <option value="U">Unicorn Avatar</option>
+                    <option value="D">Dragon Avatar</option>
+                  </select>
+                </div>
+                <button id="btnRegSubmit" class="w-full retro-btn bg-emerald-600 text-slate-950 border-emerald-300 px-3 py-2 text-[8px] font-bold">CREATE ACCOUNT</button>
+              </div>
+            </div>
+            <div id="accAuthFeedback" class="text-xs sm:text-sm text-amber-300 min-h-[1.25rem]"></div>
+          </div>
+
+          <!-- Signed-In Profile & Rank Card -->
+          <div id="accSignedInView" class="hidden space-y-4">
+            <div class="p-4 rounded-lg bg-slate-900/85 border-2 border-emerald-400/80 space-y-3">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                  <canvas id="accAvatarCanvas" width="48" height="48" class="w-12 h-12 rounded bg-slate-800 border-2 border-emerald-400 p-1"></canvas>
+                  <div>
+                    <div id="accDisplayTitle" class="font-pixel text-xs text-emerald-300">PLAYER</div>
+                    <div id="accUserSub" class="text-xs sm:text-sm text-slate-300">@username &bull; CHRONO-0000</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span id="accRankBadge" class="px-2.5 py-1 rounded border font-pixel text-[9px] bg-emerald-950 text-emerald-300 border-emerald-400">♞ CHRONO KNIGHT</span>
+                  <button id="btnLogoutAccount" class="retro-btn bg-rose-800 text-white border-rose-400 px-2.5 py-1.5 text-[8px]">SIGN OUT</button>
+                </div>
+              </div>
+
+              <!-- Elo Stats Grid -->
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                <div class="p-2 rounded bg-slate-950/70 border border-slate-700">
+                  <div class="text-xs text-slate-400">CURRENT ELO</div>
+                  <div id="accEloValue" class="font-pixel text-sm text-amber-300 mt-0.5">1200</div>
+                </div>
+                <div class="p-2 rounded bg-slate-950/70 border border-slate-700">
+                  <div class="text-xs text-slate-400">PEAK ELO</div>
+                  <div id="accPeakEloValue" class="font-pixel text-sm text-cyan-300 mt-0.5">1200</div>
+                </div>
+                <div class="p-2 rounded bg-slate-950/70 border border-slate-700">
+                  <div class="text-xs text-slate-400">W - L - D</div>
+                  <div id="accRecordValue" class="font-bold text-base text-slate-100 mt-0.5">0 - 0 - 0</div>
+                </div>
+                <div class="p-2 rounded bg-slate-950/70 border border-slate-700">
+                  <div class="text-xs text-slate-400">WIN STREAK</div>
+                  <div id="accStreakValue" class="font-bold text-base text-emerald-300 mt-0.5">0 (Best: 0)</div>
+                </div>
+              </div>
+
+              <!-- Rank Promotion Progress Bar -->
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-xs text-slate-300">
+                  <span id="accProgressLabel">Progress to Paradox Bishop (1300 Elo)</span>
+                  <span id="accProgressPct" class="font-bold text-emerald-300">33%</span>
+                </div>
+                <div class="w-full h-3 rounded bg-slate-950 border border-slate-700 overflow-hidden">
+                  <div id="accProgressFill" class="h-full bg-emerald-400 transition-all duration-300" style="width: 33%"></div>
+                </div>
+              </div>
+
+              <!-- Quick Profile Edit -->
+              <div class="pt-2 border-t border-slate-700/80 flex flex-wrap items-center gap-2">
+                <input id="inputAccEditName" type="text" maxlength="24" placeholder="Display Name" class="px-2.5 py-1 rounded bg-slate-800 border border-slate-600 text-sm text-slate-100 w-44" />
+                <select id="selectAccEditAvatar" class="px-2 py-1 rounded bg-slate-800 border border-slate-600 text-xs text-slate-100">
+                  <option value="N">Knight</option>
+                  <option value="Q">Queen</option>
+                  <option value="K">King</option>
+                  <option value="R">Rook</option>
+                  <option value="U">Unicorn</option>
+                  <option value="D">Dragon</option>
+                </select>
+                <button id="btnAccSaveProfile" class="retro-btn bg-sky-700 text-white border-sky-300 px-3 py-1 text-[8px]">UPDATE PROFILE</button>
+                <span id="accProfileFeedback" class="text-xs text-emerald-300"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 1: 8-Tier Rank Ladder & Ranked Leaderboard -->
+        <div id="accTabLeaderboard" class="hidden space-y-4">
+          <div>
+            <div class="font-pixel text-[9px] text-amber-300 mb-2">8 MULTIVERSE RANK TIERS</div>
+            <div id="rankTiersGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs"></div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-pixel text-[9px] text-cyan-300">RANKED LEADERBOARD</span>
+              <div class="flex items-center gap-3 text-xs">
+                <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer">
+                  <input id="chkLeaderboardAI" type="checkbox" checked class="accent-emerald-400" />
+                  <span>Show Chrono-AI Tiers</span>
+                </label>
+                <button id="btnRefreshLeaderboard" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-cyan-300">REFRESH</button>
+              </div>
+            </div>
+            <div class="overflow-x-auto rounded border border-slate-700">
+              <table class="w-full text-left text-xs sm:text-sm">
+                <thead class="bg-slate-900 text-slate-400 border-b border-slate-700">
+                  <tr>
+                    <th class="px-2.5 py-2">#</th>
+                    <th class="px-2.5 py-2">PLAYER</th>
+                    <th class="px-2.5 py-2">RANK TIER</th>
+                    <th class="px-2.5 py-2">ELO</th>
+                    <th class="px-2.5 py-2">W-L-D</th>
+                    <th class="px-2.5 py-2">WIN %</th>
+                  </tr>
+                </thead>
+                <tbody id="leaderboardTableBody" class="divide-y divide-slate-800 bg-slate-950/60"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Rated Match History -->
+        <div id="accTabHistory" class="hidden space-y-2">
+          <div class="font-pixel text-[9px] text-fuchsia-300">RECENT RATED 5D MATCHES</div>
+          <div id="matchHistoryList" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
+        </div>
       </div>
     </div>
   </div>

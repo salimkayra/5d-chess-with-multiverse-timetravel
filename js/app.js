@@ -3,8 +3,10 @@
  * ============================================================================ */
 
 import { AI_TIER_NAMES, BOARD_PX, GAME_VARIANTS, PIECE_NAMES } from './constants.js';
+import { AccountManager } from './accounts.js';
 import { computeAIMoveset } from './ai.js';
 import { SFX } from './audio.js';
+import { AI_RATINGS, RANK_TIERS, getRankProgress } from './ranking.js';
 import {
   Multiverse,
   applyMoveToMultiverse,
@@ -57,6 +59,7 @@ const APP = {
   autoSubmit: true,
   flipForBlack: false,
   privacyCurtain: false,
+  rated2P: false,
   showArrows: true,
 
   // Optional Match Clocks (in seconds)
@@ -137,7 +140,29 @@ for (let i = 0; i < 120; i++) {
 let renderer = null;
 let renderer3d = null;
 const social = new SocialManager();
+const accounts = new AccountManager();
 let mp = null;
+
+function getPlayerProfileForRoom() {
+  const active = accounts.getActivePlayer();
+  const soc = social.getProfile();
+  return {
+    name: active.isGuest ? soc.name : active.displayName,
+    code: active.isGuest ? soc.code : active.friendCode,
+    rating: active.rating
+  };
+}
+
+function syncSocialWithAccount() {
+  const active = accounts.getActivePlayer();
+  if (!active.isGuest) {
+    social.updateProfile({ name: active.displayName, avatarPiece: active.avatarPiece });
+    const p1El = document.getElementById('inputP1Name');
+    if (p1El && (!p1El.value || p1El.value === 'P1 White')) {
+      p1El.value = active.displayName;
+    }
+  }
+}
 
 /* ============================================================================
  * Utilities, Timers & Graphic Style Theme Management
@@ -217,6 +242,7 @@ function initClock(minutes) {
       const winnerColor = active === 'w' ? 'b' : 'w';
       const winnerName = APP.playerNames[winnerColor] || (winnerColor === 'w' ? 'WHITE' : 'BLACK');
       SFX.play('win');
+      recordOutcomeIfApplicable(winnerColor);
       showGameOver(
         'TIME EXPIRED',
         `${winnerName.toUpperCase()} WINS ON TIME!`,
@@ -248,6 +274,12 @@ function applyTheme(themeId, persist = true) {
     document.getElementById('profileAvatarCanvas'),
     'w',
     social.getProfile().avatarPiece,
+    APP.theme
+  );
+  drawSpriteToCanvas(
+    document.getElementById('accAvatarCanvas'),
+    'w',
+    accounts.getActivePlayer().avatarPiece,
     APP.theme
   );
   updateSelectionOverlay();
@@ -828,6 +860,7 @@ function showGameOver(badgeText, titleText, descText, hasNextScenario = false) {
   document.getElementById('gameOverBadge').textContent = badgeText;
   document.getElementById('gameOverTitle').textContent = titleText;
   document.getElementById('gameOverDesc').textContent = descText;
+  document.getElementById('gameOverEloBox').classList.add('hidden');
   const nextBtn = document.getElementById('btnNextScenario');
   if (hasNextScenario) nextBtn.classList.remove('hidden');
   else nextBtn.classList.add('hidden');
@@ -835,18 +868,79 @@ function showGameOver(badgeText, titleText, descText, hasNextScenario = false) {
   refreshThreatAndHUDState();
 }
 
-function recordOutcomeIfApplicable(winnerColor) {
+function showGameOverEloBanner(ratingChange) {
+  if (!ratingChange) return;
+  const box = document.getElementById('gameOverEloBox');
+  const deltaEl = document.getElementById('gameOverEloDelta');
+  const noteEl = document.getElementById('gameOverRankNote');
+  const sign = ratingChange.delta >= 0 ? '+' : '';
+  deltaEl.textContent = `ELO: ${ratingChange.oldRating} → ${ratingChange.newRating} (${sign}${ratingChange.delta})`;
+  deltaEl.className =
+    ratingChange.delta > 0
+      ? 'font-pixel text-[10px] text-emerald-300'
+      : ratingChange.delta < 0
+        ? 'font-pixel text-[10px] text-rose-300'
+        : 'font-pixel text-[10px] text-amber-300';
+
+  if (ratingChange.tierChange === 'promoted') {
+    noteEl.textContent = `★ PROMOTED TO ${ratingChange.newTier.icon} ${ratingChange.newTier.name.toUpperCase()}!`;
+    noteEl.className = 'text-xs sm:text-sm text-amber-300 font-bold';
+  } else if (ratingChange.tierChange === 'demoted') {
+    noteEl.textContent = `Rank adjusted to ${ratingChange.newTier.icon} ${ratingChange.newTier.name}`;
+    noteEl.className = 'text-xs sm:text-sm text-rose-300';
+  } else {
+    noteEl.textContent = `Rank: ${ratingChange.newTier.icon} ${ratingChange.newTier.name}`;
+    noteEl.className = 'text-xs sm:text-sm text-cyan-200';
+  }
+  box.classList.remove('hidden');
+}
+
+async function recordOutcomeIfApplicable(winnerColor) {
   if (APP.mode === 'puzzle' || APP.mode === 'lesson') return;
+  let outcome = null;
+  let opponentName = 'Opponent';
+  let opponentRating = 1200;
+
   if (APP.mode === 'mp' && mp && (mp.localSide === 'w' || mp.localSide === 'b')) {
-    const outcome = winnerColor === null ? 'draw' : winnerColor === mp.localSide ? 'win' : 'loss';
+    outcome = winnerColor === null ? 'draw' : winnerColor === mp.localSide ? 'win' : 'loss';
+    const oppSide = mp.localSide === 'w' ? 'b' : 'w';
+    const oppSeat = mp.players[oppSide];
+    opponentName = oppSeat?.name || (oppSide === 'w' ? 'White' : 'Black');
+    opponentRating = oppSeat?.rating || 1200;
     social.recordMatchOutcome(APP.opponentFriendCode, outcome);
   } else if (APP.mode === 'ai') {
     const humanColor = APP.aiColor === 'w' ? 'b' : 'w';
-    const outcome = winnerColor === null ? 'draw' : winnerColor === humanColor ? 'win' : 'loss';
+    outcome = winnerColor === null ? 'draw' : winnerColor === humanColor ? 'win' : 'loss';
+    opponentName = `Chrono-AI Lv.${APP.aiLevel} ${AI_TIER_NAMES[APP.aiLevel - 1]}`;
+    opponentRating = AI_RATINGS[APP.aiLevel] || 1200;
     social.recordMatchOutcome(null, outcome);
-  } else if (APP.mode === '2p' && APP.opponentFriendCode) {
-    const outcome = winnerColor === null ? 'draw' : winnerColor === 'w' ? 'win' : 'loss';
-    social.recordMatchOutcome(APP.opponentFriendCode, outcome);
+  } else if (APP.mode === '2p') {
+    const p1Outcome = winnerColor === null ? 'draw' : winnerColor === 'w' ? 'win' : 'loss';
+    if (APP.opponentFriendCode) {
+      social.recordMatchOutcome(APP.opponentFriendCode, p1Outcome);
+    }
+    if (APP.rated2P) {
+      outcome = p1Outcome;
+      opponentName = APP.playerNames.b || 'P2 Black';
+      opponentRating = 1200;
+    }
+  }
+
+  if (outcome) {
+    try {
+      const res = await accounts.recordRatedMatch({
+        opponentName,
+        opponentRating,
+        mode: APP.mode,
+        variant: APP.mv?.variant || APP.variant || 'standard',
+        outcome
+      });
+      if (res && res.ratingChange) {
+        showGameOverEloBanner(res.ratingChange);
+      }
+    } catch {
+      // Ignore rating error if offline/disconnected
+    }
   }
 }
 
@@ -1069,7 +1163,8 @@ function hideAllModals() {
     'multiplayerModal',
     'incomingChallengeModal',
     'promotionModal',
-    'gameOverModal'
+    'gameOverModal',
+    'accountModal'
   ].forEach((id) => document.getElementById(id).classList.add('hidden'));
 }
 
@@ -1428,7 +1523,7 @@ async function refreshLanRoomsUI() {
 async function joinLanRoomByCode(code) {
   const feedback = document.getElementById('mpActionFeedback');
   try {
-    const data = await mp.joinLanRoom({ code, profile: social.getProfile() });
+    const data = await mp.joinLanRoom({ code, profile: getPlayerProfileForRoom() });
     const mv = data.room.state
       ? deserializeMultiverse(data.room.state)
       : Multiverse.createVariant(data.room.variant);
@@ -1459,6 +1554,157 @@ function setTutorialTab(idx) {
       i === idx
         ? 'tut-tab-btn font-pixel text-[8px] px-2.5 py-2 rounded-t bg-amber-500 text-slate-950'
         : 'tut-tab-btn font-pixel text-[8px] px-2.5 py-2 rounded-t bg-slate-800 text-slate-300 hover:bg-slate-700';
+  });
+}
+
+/* ============================================================================
+ * Account System, 8-Tier Rank Ladder, Leaderboard & Match History UI
+ * ============================================================================ */
+
+function setAccountTab(idx) {
+  const tabs = ['accTabProfile', 'accTabLeaderboard', 'accTabHistory'];
+  tabs.forEach((id, i) => {
+    document.getElementById(id).classList.toggle('hidden', i !== idx);
+  });
+  document.querySelectorAll('.acc-tab-btn').forEach((b, i) => {
+    b.className =
+      i === idx
+        ? 'acc-tab-btn font-pixel text-[8px] px-3 py-2 rounded-t bg-emerald-500 text-slate-950'
+        : 'acc-tab-btn font-pixel text-[8px] px-3 py-2 rounded-t bg-slate-800 text-slate-300 hover:bg-slate-700';
+  });
+  if (idx === 1) renderLeaderboardUI();
+}
+
+function renderAccountAndRankUI() {
+  const player = accounts.getActivePlayer();
+  const prog = getRankProgress(player.rating);
+  const tier = prog.current;
+
+  // Top HUD Account & Rank Pill
+  const hudBtn = document.getElementById('btnAccount');
+  const shortName = (player.isGuest ? 'GUEST' : player.displayName).slice(0, 10).toUpperCase();
+  hudBtn.textContent = `${tier.icon} ${player.rating} • ${shortName}`;
+  hudBtn.className = `retro-btn px-2 py-1.5 text-[8px] ${tier.badgeClass}`;
+
+  // Backend Mode Badge
+  const backendBadge = document.getElementById('accountBackendBadge');
+  if (accounts.getBackendMode() === 'server') {
+    backendBadge.textContent = 'SQLITE SERVER (LOCALHOST:8000)';
+    backendBadge.className = 'px-2 py-0.5 rounded text-xs bg-emerald-950 border border-emerald-400 text-emerald-300 font-bold';
+  } else {
+    backendBadge.textContent = 'BROWSER VAULT (GITHUB PAGES)';
+    backendBadge.className = 'px-2 py-0.5 rounded text-xs bg-slate-800 border border-cyan-400 text-cyan-300';
+  }
+
+  // Guest vs Signed-In View
+  const guestView = document.getElementById('accGuestAuthView');
+  const signedView = document.getElementById('accSignedInView');
+  if (player.isGuest) {
+    guestView.classList.remove('hidden');
+    signedView.classList.add('hidden');
+    document.getElementById('accGuestSummary').textContent =
+      `Session Rating: ${player.rating} Elo (${tier.icon} ${tier.name}) • ${player.wins}W-${player.losses}L-${player.draws}D. Create a free account to persist your rank!`;
+  } else {
+    guestView.classList.add('hidden');
+    signedView.classList.remove('hidden');
+    drawSpriteToCanvas(document.getElementById('accAvatarCanvas'), 'w', player.avatarPiece || 'N', APP.theme);
+    document.getElementById('accDisplayTitle').textContent = player.displayName;
+    document.getElementById('accUserSub').textContent = `@${player.username} • ${player.friendCode}`;
+
+    const badge = document.getElementById('accRankBadge');
+    badge.textContent = `${tier.icon} ${tier.name.toUpperCase()}`;
+    badge.className = `px-2.5 py-1 rounded border font-pixel text-[9px] ${tier.badgeClass}`;
+
+    document.getElementById('accEloValue').textContent = String(player.rating);
+    document.getElementById('accPeakEloValue').textContent = String(player.peakRating || player.rating);
+    document.getElementById('accRecordValue').textContent = `${player.wins} - ${player.losses} - ${player.draws}`;
+    document.getElementById('accStreakValue').textContent = `${player.streak || 0} (Best: ${player.bestStreak || 0})`;
+
+    document.getElementById('accProgressLabel').textContent = prog.next
+      ? `${prog.pointsToNext} Elo to ${prog.next.icon} ${prog.next.name} (${prog.next.min})`
+      : 'MAX TIER ACHIEVED — 5D GRANDMASTER!';
+    document.getElementById('accProgressPct').textContent = `${prog.percent}%`;
+    document.getElementById('accProgressFill').style.width = `${prog.percent}%`;
+
+    document.getElementById('inputAccEditName').value = player.displayName;
+    document.getElementById('selectAccEditAvatar').value = player.avatarPiece || 'N';
+  }
+
+  // 8-Tier Rank Ladder Cards
+  const tiersGrid = document.getElementById('rankTiersGrid');
+  tiersGrid.innerHTML = '';
+  RANK_TIERS.forEach((t) => {
+    const isCurrent = t.id === tier.id;
+    const card = document.createElement('div');
+    card.className = `p-2 rounded border ${isCurrent ? 'ring-2 ring-white bg-slate-800 border-emerald-400' : 'bg-slate-900/70 border-slate-700'}`;
+    const rangeTxt = t.max === Infinity ? `${t.min}+` : `${t.min}–${t.max}`;
+    card.innerHTML = `
+      <div class="font-bold text-slate-100">${t.icon} ${t.name}</div>
+      <div class="text-[11px] text-slate-400 mt-0.5">${rangeTxt} Elo${isCurrent ? ' • YOU' : ''}</div>
+    `;
+    tiersGrid.appendChild(card);
+  });
+
+  // Recent Rated Match History
+  const histEl = document.getElementById('matchHistoryList');
+  const history = player.matchHistory || [];
+  if (history.length === 0) {
+    histEl.innerHTML =
+      '<div class="text-xs text-slate-400 italic">No rated matches played yet. Challenge Chrono-AI or play a Multiplayer match to earn Elo!</div>';
+  } else {
+    histEl.innerHTML = '';
+    history.forEach((m) => {
+      const row = document.createElement('div');
+      row.className = 'p-2 rounded bg-slate-900/80 border border-slate-700 flex items-center justify-between gap-2 text-xs';
+      const outcomeCls =
+        m.outcome === 'win'
+          ? 'text-emerald-300 font-bold'
+          : m.outcome === 'loss'
+            ? 'text-rose-300 font-bold'
+            : 'text-amber-300 font-bold';
+      const deltaSign = m.ratingDelta >= 0 ? '+' : '';
+      const deltaCls = m.ratingDelta >= 0 ? 'text-emerald-300 font-bold' : 'text-rose-300 font-bold';
+      row.innerHTML = `
+        <div>
+          <span class="${outcomeCls}">${m.outcome.toUpperCase()}</span>
+          <span class="text-slate-200"> vs ${m.opponentName} (${m.opponentRating})</span>
+          <div class="text-[11px] text-slate-400">${(m.mode || 'ai').toUpperCase()} &bull; ${(m.variant || 'standard').toUpperCase()}</div>
+        </div>
+        <div class="text-right shrink-0">
+          <div class="${deltaCls}">${deltaSign}${m.ratingDelta} Elo</div>
+          <div class="text-[11px] text-slate-400">${m.ratingBefore} &rarr; ${m.ratingAfter}</div>
+        </div>
+      `;
+      histEl.appendChild(row);
+    });
+  }
+}
+
+async function renderLeaderboardUI() {
+  const includeAI = document.getElementById('chkLeaderboardAI').checked;
+  const tbody = document.getElementById('leaderboardTableBody');
+  const rows = await accounts.fetchLeaderboard(includeAI);
+  const active = accounts.getActivePlayer();
+
+  tbody.innerHTML = '';
+  if (rows.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="px-3 py-4 text-center text-slate-400 italic">No ranked players yet. Create an account to claim #1!</td></tr>';
+    return;
+  }
+
+  rows.forEach((r) => {
+    const isMe = !active.isGuest && !r.isAI && r.username.toLowerCase() === active.username.toLowerCase();
+    const tr = document.createElement('tr');
+    tr.className = isMe ? 'bg-emerald-950/50 text-emerald-200 font-bold' : 'text-slate-200';
+    tr.innerHTML = `
+      <td class="px-2.5 py-1.5 font-bold">#${r.rank}</td>
+      <td class="px-2.5 py-1.5">${r.displayName}${r.isAI ? ' <span class="text-[10px] px-1 rounded bg-indigo-900 text-indigo-200">AI</span>' : ''}${isMe ? ' <span class="text-[10px] px-1 rounded bg-emerald-800 text-emerald-100">YOU</span>' : ''}</td>
+      <td class="px-2.5 py-1.5">${r.tier.icon} ${r.tier.name}</td>
+      <td class="px-2.5 py-1.5 font-bold text-amber-300">${r.rating}</td>
+      <td class="px-2.5 py-1.5">${r.wins}-${r.losses}-${r.draws}</td>
+      <td class="px-2.5 py-1.5">${r.winRate}%</td>
+    `;
+    tbody.appendChild(tr);
   });
 }
 
@@ -1686,10 +1932,18 @@ function bindUIControls() {
     };
   });
 
-  // Pass & Play Privacy Curtain Toggle
+  // Pass & Play Privacy Curtain & Rated 2P Toggles
   document.getElementById('btnTogglePrivacyCurtain').onclick = function () {
     APP.privacyCurtain = !APP.privacyCurtain;
     this.textContent = APP.privacyCurtain ? 'PASS CURTAIN: ON' : 'PASS CURTAIN: OFF';
+    SFX.play('select');
+  };
+  document.getElementById('btnToggleRated2P').onclick = function () {
+    APP.rated2P = !APP.rated2P;
+    this.textContent = APP.rated2P ? 'RATED 2P: ON' : 'RATED 2P: OFF';
+    this.className = APP.rated2P
+      ? 'px-2.5 py-1 rounded bg-emerald-800 hover:bg-emerald-700 border border-emerald-400 text-xs text-white font-bold'
+      : 'px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-500 text-xs text-slate-200';
     SFX.play('select');
   };
   document.getElementById('btnPrivacyReady').onclick = () => {
@@ -1749,6 +2003,91 @@ function bindUIControls() {
   };
   document.getElementById('btnCloseMenu').onclick = () => {
     document.getElementById('menuModal').classList.add('hidden');
+  };
+
+  const openAccount = (tabIdx = 0) => {
+    hideAllModals();
+    renderAccountAndRankUI();
+    setAccountTab(tabIdx);
+    document.getElementById('accountModal').classList.remove('hidden');
+    SFX.play('select');
+  };
+  document.getElementById('btnAccount').onclick = () => openAccount(0);
+  document.getElementById('btnOpenAccountFromMenu').onclick = () => openAccount(0);
+  document.getElementById('btnCloseAccount').onclick = () => {
+    document.getElementById('accountModal').classList.add('hidden');
+  };
+  document.querySelectorAll('.acc-tab-btn').forEach((btn) => {
+    btn.onclick = () => {
+      SFX.play('select');
+      setAccountTab(parseInt(btn.dataset.accTab, 10));
+    };
+  });
+  document.getElementById('chkLeaderboardAI').onchange = () => renderLeaderboardUI();
+  document.getElementById('btnRefreshLeaderboard').onclick = () => {
+    renderLeaderboardUI();
+    SFX.play('select');
+  };
+
+  document.getElementById('btnLoginSubmit').onclick = async () => {
+    const fb = document.getElementById('accAuthFeedback');
+    try {
+      await accounts.login({
+        username: document.getElementById('inputLoginUser').value,
+        password: document.getElementById('inputLoginPass').value
+      });
+      document.getElementById('inputLoginPass').value = '';
+      fb.textContent = '';
+      syncSocialWithAccount();
+      renderAccountAndRankUI();
+      SFX.play('submit');
+    } catch (err) {
+      fb.textContent = err.message;
+      SFX.play('error');
+    }
+  };
+
+  document.getElementById('btnRegSubmit').onclick = async () => {
+    const fb = document.getElementById('accAuthFeedback');
+    try {
+      await accounts.register({
+        username: document.getElementById('inputRegUser').value,
+        displayName: document.getElementById('inputRegDisplay').value,
+        password: document.getElementById('inputRegPass').value,
+        avatarPiece: document.getElementById('selectRegAvatar').value,
+        friendCode: social.getProfile().code
+      });
+      document.getElementById('inputRegPass').value = '';
+      fb.textContent = '';
+      syncSocialWithAccount();
+      renderAccountAndRankUI();
+      SFX.play('win');
+    } catch (err) {
+      fb.textContent = err.message;
+      SFX.play('error');
+    }
+  };
+
+  document.getElementById('btnLogoutAccount').onclick = async () => {
+    await accounts.logout();
+    renderAccountAndRankUI();
+    SFX.play('undo');
+  };
+
+  document.getElementById('btnAccSaveProfile').onclick = async () => {
+    const fb = document.getElementById('accProfileFeedback');
+    try {
+      await accounts.updateProfile({
+        displayName: document.getElementById('inputAccEditName').value,
+        avatarPiece: document.getElementById('selectAccEditAvatar').value
+      });
+      syncSocialWithAccount();
+      fb.textContent = 'Profile updated!';
+      SFX.play('select');
+    } catch (err) {
+      fb.textContent = err.message;
+      SFX.play('error');
+    }
   };
 
   const openFriends = () => {
@@ -1899,7 +2238,7 @@ function bindUIControls() {
         variant,
         hostSide,
         initialState: serializeMultiverse(freshMv),
-        profile: social.getProfile()
+        profile: getPlayerProfileForRoom()
       });
       const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${res.room.code}`;
       await copyText(inviteUrl);
@@ -2176,7 +2515,8 @@ function bindUIControls() {
       'multiplayerModal',
       'incomingChallengeModal',
       'promotionModal',
-      'gameOverModal'
+      'gameOverModal',
+      'accountModal'
     ].some((id) => !document.getElementById(id).classList.contains('hidden'));
 
     if (e.key === 'Escape') {
@@ -2312,6 +2652,7 @@ async function boot() {
   });
 
   social.subscribe(() => renderFriendsAndChallengesUI());
+  accounts.subscribe(() => renderAccountAndRankUI());
 
   let savedTheme = DEFAULT_THEME;
   try {
@@ -2331,6 +2672,7 @@ async function boot() {
 
   setTutorialTab(0);
   renderFriendsAndChallengesUI();
+  renderAccountAndRankUI();
   start2PMatch(false);
 
   function renderLoop(timestamp) {
@@ -2344,6 +2686,9 @@ async function boot() {
   requestAnimationFrame(renderLoop);
 
   await mp.detectLanServer();
+  await accounts.syncWithServer(mp.lanAvailable);
+  syncSocialWithAccount();
+  renderAccountAndRankUI();
   if (mp.lanAvailable) {
     social.syncChallengesWithLanServer();
   }
