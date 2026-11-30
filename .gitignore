@@ -14,6 +14,9 @@ htmlcov/
 dist/
 build/
 
+# Local runtime data (SQLite accounts database)
+data/
+
 # Node / Editor / OS artifacts
 node_modules/
 .DS_Store
