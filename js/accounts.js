@@ -350,6 +350,56 @@ export class AccountManager {
     this._emit();
   }
 
+  async deleteOwnAccount(password) {
+    if (!this.currentAccount) {
+      throw new Error('You must be signed in to delete an account.');
+    }
+    const cleanPass = String(password || '');
+    if (!cleanPass) {
+      throw new Error('Enter your password to confirm account deletion.');
+    }
+
+    const deletedUsername = this.currentAccount.username;
+
+    if (this.serverAvailable && this.token && typeof fetch === 'function') {
+      const resp = await fetch('/api/auth/delete', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.token}`
+        },
+        body: JSON.stringify({ password: cleanPass })
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || 'Could not delete account.');
+      this.token = null;
+      this.currentAccount = null;
+      this._saveSessionMeta(null);
+      this._emit();
+      return { ok: true, deleted: data.deleted || deletedUsername };
+    }
+
+    // Local browser account vault (GitHub Pages static mode)
+    const idx = this._vault.accounts.findIndex(
+      (a) => a.username.toLowerCase() === deletedUsername.toLowerCase()
+    );
+    if (idx === -1) {
+      throw new Error('Account record not found.');
+    }
+    const record = this._vault.accounts[idx];
+    const candidateHash = await hashSaltedPassword(cleanPass, record.salt);
+    if (candidateHash !== record.pwHash) {
+      throw new Error('Incorrect password. Account was not deleted.');
+    }
+
+    this._vault.accounts.splice(idx, 1);
+    this._saveVault();
+    this.currentAccount = null;
+    this._saveSessionMeta(null);
+    this._emit();
+    return { ok: true, deleted: deletedUsername };
+  }
+
   async updateProfile({ displayName, avatarPiece, friendCode }) {
     if (!this.currentAccount) {
       if (displayName) this.guestState.displayName = String(displayName).trim().slice(0, 24) || 'Guest';
