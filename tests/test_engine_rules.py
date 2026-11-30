@@ -564,3 +564,91 @@ def test_elo_ranking_tiers_and_local_account_vault() -> None:
         assert.equal(lbAfter.some(r => r.username === 'time_lord'), false);
         """
     )
+
+
+def test_admin_game_sandbox_chaos_powers() -> None:
+    _run_node(
+        """
+        import assert from 'node:assert/strict';
+        import { Multiverse } from './js/engine.js';
+        import {
+          paintSquareOnBoard,
+          spawnChaosTimeline,
+          promoteAllPawns,
+          summonFairyArmy,
+          thanosSnap,
+          mirrorPlayableBoards,
+          shufflePlayableBoards,
+          forceFlipTurn
+        } from './js/admin_tools.js';
+
+        const countPieces = (mv) => {
+          let total = 0;
+          let kings = 0;
+          for (const b of mv.boards.values()) {
+            if (!b.isPlayable) continue;
+            for (let y = 0; y < 8; y++) {
+              for (let x = 0; x < 8; x++) {
+                const c = b.grid[y][x];
+                if (c) {
+                  total += 1;
+                  if (c.type === 'K') kings += 1;
+                }
+              }
+            }
+          }
+          return { total, kings };
+        };
+
+        const mv = Multiverse.createStandard();
+
+        // 1. Live Piece Painter & King Protection
+        assert.equal(paintSquareOnBoard(mv, '0,1,w', 4, 4, { color: 'w', type: 'D' }), true);
+        assert.equal(mv.getBoard(0, 1, 'w').grid[4][4].type, 'D');
+        assert.equal(paintSquareOnBoard(mv, '0,1,w', 4, 7, { type: 'ERASE' }), false);
+        assert.equal(paintSquareOnBoard(mv, '0,1,w', 4, 7, { color: 'w', type: 'Q' }), false);
+        assert.equal(mv.getBoard(0, 1, 'w').grid[7][4].type, 'K');
+        assert.equal(paintSquareOnBoard(mv, '0,1,w', 4, 4, { type: 'ERASE' }), true);
+        assert.equal(mv.getBoard(0, 1, 'w').grid[4][4], null);
+        assert.equal(paintSquareOnBoard(mv, '0,1,w', 9, 0, { color: 'w', type: 'Q' }), false);
+
+        // 2. Spawn Parallel Chaos Timelines
+        const wTimeline = spawnChaosTimeline(mv, 'w');
+        const bTimeline = spawnChaosTimeline(mv, 'b');
+        assert.equal(wTimeline.l, 1);
+        assert.equal(bTimeline.l, -1);
+        assert.equal(mv.timelines.size, 3);
+        assert.equal(mv.branchLinks.length, 2);
+
+        // 3. Promote All Pawns (side-filtered then remaining)
+        assert.equal(promoteAllPawns(mv, 'w', 'Q'), 24);
+        assert.equal(promoteAllPawns(mv, 'b', 'D'), 24);
+        assert.equal(promoteAllPawns(mv, 'both', 'Q'), 0);
+
+        // 4. Fairy Army transforms all non-King pieces into U/D
+        const fairyCount = summonFairyArmy(mv);
+        assert.equal(fairyCount, 90);
+        assert.equal(mv.variant, 'fairy');
+        assert.equal(countPieces(mv).kings, 6);
+
+        // 5. Thanos Snap vaporizes exactly 50% of non-King pieces while preserving every King
+        const snapped = thanosSnap(mv, () => 0.37);
+        assert.equal(snapped, 45);
+        assert.deepEqual(countPieces(mv), { total: 51, kings: 6 });
+
+        // 6. Mirror Universe flips files a <-> h (e-file King moves to d-file index 3)
+        assert.equal(mirrorPlayableBoards(mv), 3);
+        assert.equal(mv.getBoard(0, 1, 'w').grid[7][3].type, 'K');
+
+        // 7. Chaos Shuffle preserves total piece counts and leaves Kings stationary
+        assert.equal(shufflePlayableBoards(mv, () => 0.23), 3);
+        assert.deepEqual(countPieces(mv), { total: 51, kings: 6 });
+        assert.equal(mv.getBoard(0, 1, 'w').grid[7][3].type, 'K');
+
+        // 8. Force Flip Turn switches activePlayer and advances playable tip boards
+        assert.equal(forceFlipTurn(mv), 'b');
+        assert.equal(mv.activePlayer, 'b');
+        assert.equal(mv.getPlayableBoards('b').length, 3);
+        assert.equal(mv.getPlayableBoards('w').length, 0);
+        """
+    )
