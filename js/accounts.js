@@ -400,6 +400,15 @@ export class AccountManager {
     return { ok: true, deleted: deletedUsername };
   }
 
+  resetLocalVault() {
+    this._vault = { accounts: [] };
+    this._saveVault();
+    this.token = null;
+    this.currentAccount = null;
+    this._saveSessionMeta(null);
+    this._emit();
+  }
+
   async updateProfile({ displayName, avatarPiece, friendCode }) {
     if (!this.currentAccount) {
       if (displayName) this.guestState.displayName = String(displayName).trim().slice(0, 24) || 'Guest';

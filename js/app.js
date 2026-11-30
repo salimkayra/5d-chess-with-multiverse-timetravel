@@ -1611,6 +1611,9 @@ function renderAccountAndRankUI() {
   // Guest vs Signed-In View
   const guestView = document.getElementById('accGuestAuthView');
   const signedView = document.getElementById('accSignedInView');
+  document
+    .getElementById('btnResetLocalVault')
+    .classList.toggle('hidden', accounts.getBackendMode() === 'server');
   if (player.isGuest) {
     guestView.classList.remove('hidden');
     signedView.classList.add('hidden');
@@ -2128,17 +2131,28 @@ function bindUIControls() {
     document.getElementById('menuModal').classList.add('hidden');
   };
 
-  const openAccount = (tabIdx = 0) => {
+  const openAccount = async (tabIdx = 0) => {
     hideAllModals();
+    document.getElementById('accountModal').classList.remove('hidden');
+    if (mp) {
+      await mp.detectLanServer();
+      await accounts.syncWithServer(mp.lanAvailable);
+    }
     renderAccountAndRankUI();
     setAccountTab(tabIdx);
-    document.getElementById('accountModal').classList.remove('hidden');
     SFX.play('select');
   };
   document.getElementById('btnAccount').onclick = () => openAccount(0);
   document.getElementById('btnOpenAccountFromMenu').onclick = () => openAccount(0);
   document.getElementById('btnCloseAccount').onclick = () => {
     document.getElementById('accountModal').classList.add('hidden');
+  };
+  document.getElementById('btnResetLocalVault').onclick = () => {
+    accounts.resetLocalVault();
+    renderAccountAndRankUI();
+    document.getElementById('accAuthFeedback').textContent =
+      'Cleared all browser accounts! Your next newly created account will automatically become ★ ADMIN.';
+    SFX.play('undo');
   };
   document.querySelectorAll('.acc-tab-btn').forEach((btn) => {
     btn.onclick = () => {
