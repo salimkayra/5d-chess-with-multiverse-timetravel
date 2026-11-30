@@ -250,6 +250,36 @@ class AccountStore:
                 self._conn.commit()
             return 200, {"ok": True}
 
+    def delete_own_account(self, token: str, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        if not token:
+            return 401, {"error": "Authentication required."}
+        password = str(payload.get("password") or "")
+        if not password:
+            return 400, {"error": "Please enter your password to confirm account deletion."}
+
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT a.* FROM accounts a
+                JOIN sessions s ON s.account_id = a.id
+                WHERE s.token = ?
+                """,
+                (token,),
+            ).fetchone()
+            if not row:
+                return 401, {"error": "Invalid or expired session."}
+
+            expected = _hash_password(password, row["salt"])
+            if not hmac.compare_digest(expected, row["pw_hash"]):
+                return 403, {"error": "Incorrect password. Account was not deleted."}
+
+            username = row["username"]
+            self._conn.execute("DELETE FROM sessions WHERE account_id = ?", (row["id"],))
+            self._conn.execute("DELETE FROM match_history WHERE account_id = ?", (row["id"],))
+            self._conn.execute("DELETE FROM accounts WHERE id = ?", (row["id"],))
+            self._conn.commit()
+            return 200, {"ok": True, "deleted": username}
+
     def get_by_token(self, token: str) -> dict[str, Any] | None:
         if not token:
             return None
@@ -902,6 +932,11 @@ class MultiverseHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         if parts == ["api", "auth", "logout"]:
             status, res = self.account_store.logout(self._bearer_token())
+            self._send_json(status, res)
+            return
+
+        if parts == ["api", "auth", "delete"]:
+            status, res = self.account_store.delete_own_account(self._bearer_token(), payload)
             self._send_json(status, res)
             return
 
