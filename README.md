@@ -88,6 +88,7 @@ Additional authentic 5D features:
   - On **GitHub Pages** (static hosting), accounts automatically use a salted multi-account **Browser Account Vault** (`localStorage`) so Sign Up, Sign In, Switch Account, Rank Progression, and Leaderboard work with zero backend required.
 - **8 Multiverse Rank Tiers & Elo Math:** Start at **`1200 Elo (Chrono Knight)`** and climb through *Novice Pawn* (`<1000`), *Time Apprentice* (`1000+`), *Chrono Knight* (`1150+`), *Paradox Bishop* (`1300+`), *Timeline Rook* (`1450+`), *Multiverse Unicorn* (`1600+`), *Quantum Dragon* (`1800+`), and *5D Grandmaster* (`2000+`).
 - **Rated Matches & Leaderboard:** Play rated games against all 5 Chrono-AI tiers (`850`–`1980` Elo), Live Multiplayer opponents, or optional **Rated 2P** matches, with post-match Elo delta/promotion banners, win streaks, and full Match History.
+- **Admin Game Sandbox (`★ GOD PANEL` / Press `G`):** When signed in as an `admin`, a floating **Admin God Panel** unlocks directly over both 2D Grid and 3D Stack views with **Live Piece Painter & Eraser** (with King protection), **God Mode** (control both sides), **AI-vs-AI Spectator Battle** (Lv.1–Lv.5), and 1-click **Multiverse Chaos Powers** (*Spawn Parallel Timeline*, *Promote All Pawns → Queens/Dragons*, *Fairy Army*, *Thanos Snap 50%*, *Mirror Board*, *Shuffle Chaos*, *Force Flip Turn*, *+5 Min Clock Boost*, and *Instant Admin Decree Win*). Every chaos action is undo-safe via **UNDO TURN** and marks the match unrated to protect competitive Elo.
 
 ### 3. Friends & Challenge-a-Friend System (`FRIENDS`)
 - Customize your display name, piece avatar, and auto-generated **Friend Code** (e.g., `CHRONO-7K2P`)
@@ -122,6 +123,7 @@ Play as White or Black in any variant against 5 rated AI tiers:
 | --- | --- |
 | Select piece / play move | Left-click or tap square in 2D Grid or 3D Stack (or click 4D jump chips in inspector) |
 | Toggle 2D Grid / 3D Timeline Stack | **`V`** or **`VIEW:2D GRID / 3D STACK`** button |
+| Toggle Admin God Panel *(admins only)* | **`G`** or **`★ GOD PANEL`** button |
 | Pan (2D) / Orbit & Lift (3D) | Click-drag (`Shift+Drag` to lift in 3D), touch-drag, `WASD`, or Arrow keys |
 | Zoom camera | Mouse wheel, pinch-to-zoom, or `+` / `-` HUD buttons |
 | Submit staged turn | `Space` or **SUBMIT TURN** button |
