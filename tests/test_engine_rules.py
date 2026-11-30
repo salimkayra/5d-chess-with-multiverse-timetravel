@@ -501,3 +501,56 @@ def test_3d_timeline_stack_projection_and_ray_picking() -> None:
         }
         """
     )
+
+
+def test_elo_ranking_tiers_and_local_account_vault() -> None:
+    _run_node(
+        """
+        import assert from 'node:assert/strict';
+        import {
+          RANK_TIERS,
+          STARTING_RATING,
+          calculateEloDelta,
+          getRankTier,
+          getRankProgress,
+          buildRankedLeaderboard
+        } from './js/ranking.js';
+        import { AccountManager } from './js/accounts.js';
+
+        assert.equal(RANK_TIERS.length, 8);
+        assert.equal(getRankTier(STARTING_RATING).name, 'Chrono Knight');
+        assert.equal(getRankTier(2050).name, '5D Grandmaster');
+
+        const promo = calculateEloDelta(1285, 1400, 'win', 3);
+        assert.equal(promo.tierChange, 'promoted');
+        assert.equal(promo.newTier.name, 'Paradox Bishop');
+
+        const prog = getRankProgress(1225);
+        assert.equal(prog.current.name, 'Chrono Knight');
+        assert.equal(prog.next.name, 'Paradox Bishop');
+        assert.equal(prog.percent, 50);
+
+        const am = new AccountManager();
+        await am.register({ username: 'time_lord', password: 'pass999', displayName: 'Time Lord', avatarPiece: 'U' });
+        await assert.rejects(() => am.register({ username: 'TIME_LORD', password: 'pass999' }), /already taken/);
+
+        const res = await am.recordRatedMatch({
+          opponentName: 'Chrono-AI Lv.5',
+          opponentRating: 1980,
+          mode: 'ai',
+          variant: 'fairy',
+          outcome: 'win'
+        });
+        assert.ok(res.ratingChange.delta >= 38);
+        assert.equal(res.account.wins, 1);
+
+        await am.logout();
+        await assert.rejects(() => am.login({ username: 'time_lord', password: 'bad' }), /Invalid/);
+        const back = await am.login({ username: 'time_lord', password: 'pass999' });
+        assert.equal(back.rating, res.account.rating);
+
+        const lb = await am.fetchLeaderboard(true);
+        assert.ok(lb.some(r => r.username === 'time_lord'));
+        assert.ok(lb.some(r => r.isAI));
+        """
+    )

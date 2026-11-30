@@ -43,9 +43,18 @@ def _parse_index_html() -> HtmlInspector:
     return inspector
 
 
-def _json_request(base_url: str, path: str, payload: dict | None = None) -> tuple[int, dict]:
+def _json_request(
+    base_url: str,
+    path: str,
+    payload: dict | None = None,
+    token: str | None = None,
+) -> tuple[int, dict]:
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    headers = {"Content-Type": "application/json"} if payload is not None else {}
+    headers: dict[str, str] = {}
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(f"{base_url}{path}", data=data, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=5) as resp:
@@ -69,6 +78,8 @@ def test_required_project_files_exist() -> None:
         "js/audio.js",
         "js/renderer.js",
         "js/renderer3d.js",
+        "js/ranking.js",
+        "js/accounts.js",
         "js/social.js",
         "js/multiplayer.js",
         "js/app.js",
@@ -148,6 +159,8 @@ def test_local_dev_server_serves_pages_assets_with_expected_headers() -> None:
             ("/css/styles.css", "text/css", "data-theme='sketch'"),
             ("/js/app.js", "application/javascript", "MultiverseRenderer"),
             ("/js/renderer3d.js", "application/javascript", "StackRenderer3D"),
+            ("/js/ranking.js", "application/javascript", "RANK_TIERS"),
+            ("/js/accounts.js", "application/javascript", "AccountManager"),
             ("/js/themes.js", "application/javascript", "THEME_ORDER"),
             ("/js/social.js", "application/javascript", "SocialManager"),
             ("/js/multiplayer.js", "application/javascript", "MultiplayerClient"),
@@ -271,6 +284,92 @@ def test_lan_multiplayer_rooms_and_challenges_api() -> None:
             {"status": "accepted"},
         )
         assert status == 200 and accepted["status"] == "accepted"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+def test_sqlite_accounts_auth_and_ranked_leaderboard_api() -> None:
+    server = create_server(host="127.0.0.1", port=0, directory=ROOT, db_path=":memory:")
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base_url = f"http://127.0.0.1:{server.server_port}"
+
+    try:
+        # Reject invalid username / short password
+        st, _ = _json_request(base_url, "/api/auth/register", {"username": "a", "password": "pw"})
+        assert st == 400
+
+        # Register two players
+        st, reg1 = _json_request(
+            base_url,
+            "/api/auth/register",
+            {"username": "kayra", "password": "secret123", "displayName": "Kayra", "avatarPiece": "D"},
+        )
+        assert st == 201 and reg1["account"]["rating"] == 1200
+        tok1 = reg1["token"]
+
+        # Duplicate username rejected case-insensitively
+        st, _ = _json_request(base_url, "/api/auth/register", {"username": "KAYRA", "password": "secret123"})
+        assert st == 409
+
+        st, reg2 = _json_request(
+            base_url,
+            "/api/auth/register",
+            {"username": "rival_1", "password": "password9", "displayName": "Rival"},
+        )
+        assert st == 201
+
+        # Authenticated profile check & update
+        st, unauth = _json_request(base_url, "/api/auth/me")
+        assert st == 401 and "error" in unauth
+
+        st, me = _json_request(base_url, "/api/auth/me", token=tok1)
+        assert st == 200 and me["account"]["username"] == "kayra"
+
+        st, upd = _json_request(
+            base_url,
+            "/api/auth/profile",
+            {"displayName": "Grandmaster Kayra", "avatarPiece": "U"},
+            token=tok1,
+        )
+        assert st == 200 and upd["account"]["displayName"] == "Grandmaster Kayra"
+
+        # Report a rated win -> Elo rises and streak becomes 1
+        st, rep = _json_request(
+            base_url,
+            "/api/matches/report",
+            {
+                "opponentName": "Chrono-AI Lv.4",
+                "opponentRating": 1680,
+                "mode": "ai",
+                "variant": "fairy",
+                "outcome": "win",
+            },
+            token=tok1,
+        )
+        assert st == 200
+        assert rep["ratingChange"]["delta"] >= 35
+        assert rep["account"]["wins"] == 1 and rep["account"]["streak"] == 1
+        assert len(rep["account"]["matchHistory"]) == 1
+
+        # Leaderboard ranks higher-rated account #1
+        st, lb = _json_request(base_url, "/api/leaderboard")
+        assert st == 200
+        assert lb["accounts"][0]["username"] == "kayra"
+        assert lb["accounts"][1]["username"] == "rival_1"
+
+        # Logout invalidates token; login verifies password
+        st, _ = _json_request(base_url, "/api/auth/logout", {}, token=tok1)
+        assert st == 200
+        st, _ = _json_request(base_url, "/api/auth/me", token=tok1)
+        assert st == 401
+
+        st, _ = _json_request(base_url, "/api/auth/login", {"username": "kayra", "password": "wrong"})
+        assert st == 401
+        st, relog = _json_request(base_url, "/api/auth/login", {"username": "kayra", "password": "secret123"})
+        assert st == 200 and relog["account"]["rating"] == rep["account"]["rating"]
     finally:
         server.shutdown()
         server.server_close()
