@@ -216,16 +216,18 @@ export class Multiverse {
     return l >= minActiveL && l <= maxActiveL;
   }
 
-  // Minimum halfTurn across the tip boards of all ACTIVE timelines
+  // Minimum halfTurn across the playable tip boards of all ACTIVE timelines
   getPresentInfo() {
     const { minActiveL, maxActiveL } = this.getActiveBounds();
     let minCol = Infinity;
+    let fallbackMinCol = Infinity;
     for (const [l, chain] of this.timelines.entries()) {
       if (l < minActiveL || l > maxActiveL || chain.length === 0) continue;
       const tip = chain[chain.length - 1];
-      if (tip.col < minCol) minCol = tip.col;
+      if (tip.col < fallbackMinCol) fallbackMinCol = tip.col;
+      if (tip.isPlayable && tip.col < minCol) minCol = tip.col;
     }
-    if (minCol === Infinity) minCol = 0;
+    if (minCol === Infinity) minCol = fallbackMinCol === Infinity ? 0 : fallbackMinCol;
     return {
       col: minCol,
       color: minCol % 2 === 0 ? 'w' : 'b',
