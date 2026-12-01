@@ -652,3 +652,79 @@ def test_admin_game_sandbox_chaos_powers() -> None:
         assert.equal(mv.getPlayableBoards('w').length, 0);
         """
     )
+
+
+def test_present_bar_locks_future_boards_until_catch_up() -> None:
+    _run_node(
+        """
+        import assert from 'node:assert/strict';
+        import {
+          applyMoveToMultiverse,
+          generatePieceMovesFromBoard,
+          hasAnyLegalMoveset
+        } from './js/engine.js';
+        import { computeAIMoveset } from './js/ai.js';
+        import { GUIDED_LESSONS } from './js/scenarios.js';
+
+        // Lesson 2 starts on L0 T2-W (col=2); White Rook on d4 branches back to L0 T1-W (col=0)
+        const mv = GUIDED_LESSONS[1].build();
+        const origin = mv.getBoard(0, 2, 'w');
+        const branchMove = generatePieceMovesFromBoard(mv, origin, 3, 4).find(
+          (m) => m.isBranch && m.to.t === 1
+        );
+        assert.ok(branchMove, 'White Rook should branch back to Turn 1');
+        assert.equal(applyMoveToMultiverse(mv, branchMove, false), true);
+        mv.activePlayer = 'b';
+
+        // Now L+1 is at T1-B (col=1, AT PRESENT) and L0 is at T2-B (col=3, IN THE FUTURE!)
+        assert.equal(mv.getPresentInfo().col, 1);
+        const presentBoard = mv.getBoard(1, 1, 'b');
+        const futureBoard = mv.getBoard(0, 2, 'b');
+        assert.equal(mv.isBoardInFuture(presentBoard), false);
+        assert.equal(mv.isBoardInFuture(futureBoard), true);
+        assert.equal(mv.isBoardMovableNow(presentBoard, 'b'), true);
+        assert.equal(mv.isBoardMovableNow(futureBoard, 'b'), false);
+        assert.equal(mv.getMovableBoards('b').length, 1);
+        assert.equal(mv.getFutureLockedBoards('b').length, 1);
+
+        // Moving any piece FROM the future board is strictly blocked (move gen + apply)
+        assert.equal(generatePieceMovesFromBoard(mv, futureBoard, 6, 0).length, 0);
+        const blockedFutureMove = {
+          from: { l: 0, t: 2, color: 'b', x: 6, y: 0, key: futureBoard.key },
+          to: { l: 0, t: 2, color: 'b', x: 7, y: 0, key: futureBoard.key },
+          pieceType: 'K',
+          color: 'b',
+          isSpatial: true
+        };
+        assert.equal(applyMoveToMultiverse(mv, blockedFutureMove, false), false);
+        assert.equal(mv.boards.has('0,3,w'), false);
+
+        // Chrono-AI plays strictly at The Present (L+1 T1-B) and never touches future L0 T2-B
+        const blackAiMoves = computeAIMoveset(mv, 3);
+        assert.ok(blackAiMoves && blackAiMoves.length === 1);
+        assert.equal(blackAiMoves[0].from.l, 1);
+        assert.equal(applyMoveToMultiverse(mv, blackAiMoves[0], false), true);
+        mv.activePlayer = 'w';
+
+        // Present advances to T2-W (col=2); L0 T2-B (col=3) is STILL locked in the future
+        assert.equal(mv.getPresentInfo().col, 2);
+        assert.equal(mv.isBoardInFuture(mv.getBoard(0, 2, 'b')), true);
+        assert.equal(hasAnyLegalMoveset(mv), true);
+
+        // White advances L+1 T2-W -> T2-B (col=3)
+        const whiteAiMoves = computeAIMoveset(mv, 3);
+        assert.ok(whiteAiMoves && whiteAiMoves.length === 1);
+        assert.equal(whiteAiMoves[0].from.l, 1);
+        assert.equal(applyMoveToMultiverse(mv, whiteAiMoves[0], false), true);
+        mv.activePlayer = 'b';
+
+        // The Present bar has now caught up to T2-B (col=3): BOTH L+1 and L0 unlock!
+        assert.equal(mv.getPresentInfo().col, 3);
+        const unlockedL0 = mv.getBoard(0, 2, 'b');
+        assert.equal(mv.isBoardInFuture(unlockedL0), false);
+        assert.equal(mv.isBoardMovableNow(unlockedL0, 'b'), true);
+        assert.equal(mv.getMovableBoards('b').length, 2);
+        assert.equal(mv.getFutureLockedBoards('b').length, 0);
+        assert.ok(generatePieceMovesFromBoard(mv, unlockedL0, 6, 0).length > 0);
+        """
+    )
