@@ -506,7 +506,9 @@ export class StackRenderer3D {
       const cx = entry.centerX;
       const z = entry.z;
       const zBot = z - STACK_SLAB_DEPTH;
-      const isPlayableActor = board.isPlayable && board.color === app.mv.activePlayer && !app.gameOver;
+      const isFutureLocked = board.isPlayable && board.col > present.col;
+      const isPlayableActor =
+        board.isPlayable && !isFutureLocked && board.color === app.mv.activePlayer && !app.gameOver;
       const boardMoves = destByBoard.get(board.key) || [];
       const isPresentLayer = board.col === present.col && app.mv.isTimelineActive(board.l);
 
@@ -572,7 +574,10 @@ export class StackRenderer3D {
       }
 
       // Board top bezel
+      ctx.save();
+      if (isFutureLocked) ctx.setLineDash([6, 4]);
       this._drawQuad(ctx, cornersTop, theme.boardFrameBg, rimColor, rimWidth);
+      ctx.restore();
 
       // Present Halo ring around active Present layer
       if (isPresentLayer) {
@@ -596,8 +601,8 @@ export class StackRenderer3D {
       }
 
       // Draw all 64 tilted perspective squares
-      const lightSq = board.isPlayable ? pal.lightPlayable : pal.lightHistory;
-      const darkSq = board.isPlayable ? pal.darkPlayable : pal.darkHistory;
+      const lightSq = board.isPlayable && !isFutureLocked ? pal.lightPlayable : pal.lightHistory;
+      const darkSq = board.isPlayable && !isFutureLocked ? pal.darkPlayable : pal.darkHistory;
 
       for (let vy = 0; vy < 8; vy++) {
         for (let vx = 0; vx < 8; vx++) {
@@ -680,13 +685,19 @@ export class StackRenderer3D {
       // Floating 3D Layer Plaque on right rim of board
       const plaqueAnchor = projectPoint3D({ x: cx + framePad + 36, y: 0, z: z + 2 }, basis, W, H, focal);
       if (plaqueAnchor) {
-        const tag = board.isPlayable ? (isPlayableActor && humanActive ? '★ PLAY' : 'WAIT') : 'HIST';
+        const tag = board.isPlayable
+          ? isFutureLocked
+            ? '🔒FUT'
+            : isPlayableActor && humanActive
+              ? '★ PLAY'
+              : 'WAIT'
+          : 'HIST';
         const txt = `T${board.t}-${board.color.toUpperCase()} ${tag}`;
         ctx.fillStyle = pal.plaqueBg;
         ctx.strokeStyle = rimColor;
         ctx.lineWidth = 1.6;
-        ctx.fillRect(plaqueAnchor.sx - 44, plaqueAnchor.sy - 11, 88, 22);
-        ctx.strokeRect(plaqueAnchor.sx - 44, plaqueAnchor.sy - 11, 88, 22);
+        ctx.fillRect(plaqueAnchor.sx - 46, plaqueAnchor.sy - 11, 92, 22);
+        ctx.strokeRect(plaqueAnchor.sx - 46, plaqueAnchor.sy - 11, 92, 22);
         ctx.fillStyle = pal.plaqueText;
         ctx.font = '700 10px "Inter", system-ui, sans-serif';
         ctx.textAlign = 'center';
@@ -713,7 +724,7 @@ export class StackRenderer3D {
         if (!sp) continue;
 
         const size = Math.max(10, STACK_TILE * 1.12 * proj.scale);
-        const alpha = board.isPlayable ? 1.0 : 0.84;
+        const alpha = board.isPlayable && !isFutureLocked ? 1.0 : isFutureLocked ? 0.76 : 0.84;
 
         ctx.save();
         ctx.globalAlpha = alpha;

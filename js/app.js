@@ -522,7 +522,8 @@ function refreshThreatAndHUDState() {
 
   const present = APP.mv.getPresentInfo();
   const { minActiveL, maxActiveL } = APP.mv.getActiveBounds();
-  const remainingPlayable = APP.mv.getPlayableBoards(APP.mv.activePlayer).length;
+  const remainingPlayable = APP.mv.getMovableBoards(APP.mv.activePlayer).length;
+  const futureLockedCount = APP.mv.getFutureLockedBoards(APP.mv.activePlayer).length;
   const isWhite = APP.mv.activePlayer === 'w';
 
   const modeBadge = document.getElementById('hudModeBadge');
@@ -547,7 +548,10 @@ function refreshThreatAndHUDState() {
   document.getElementById('hudVariantBadge').textContent = varInfo.shortLabel;
   document.getElementById('hudBoundsText').textContent =
     `ACTIVE: [${formatTimeline(minActiveL)}..${formatTimeline(maxActiveL)}]`;
-  document.getElementById('hudPlayableCount').textContent = `PLAYABLE: ${remainingPlayable}`;
+  document.getElementById('hudPlayableCount').textContent =
+    futureLockedCount > 0
+      ? `PLAYABLE: ${remainingPlayable} (${futureLockedCount} FUTURE)`
+      : `PLAYABLE: ${remainingPlayable}`;
 
   const bannerBox = document.getElementById('turnBannerBox');
   const swatch = document.getElementById('turnSwatch');
@@ -618,8 +622,10 @@ function refreshThreatAndHUDState() {
     statusBadge.textContent = 'READY TO SUBMIT';
     statusMsg.textContent =
       remainingPlayable > 0
-        ? `Present shifted! Press SUBMIT TURN [Space]—or play optional moves on ${remainingPlayable} remaining board(s).`
-        : 'Present shifted! Press SUBMIT TURN [Space] to hand off the turn.';
+        ? `Present shifted! Press SUBMIT TURN [Space]—or play optional moves on ${remainingPlayable} unlocked board(s).`
+        : futureLockedCount > 0
+          ? `Present shifted! Press SUBMIT TURN [Space] (${futureLockedCount} future board(s) locked until The Present catches up).`
+          : 'Present shifted! Press SUBMIT TURN [Space] to hand off the turn.';
   } else if (APP.currentThreats.length > 0) {
     submitBtn.disabled = true;
     statusBadge.className =
@@ -635,7 +641,10 @@ function refreshThreatAndHUDState() {
       ? 'px-2 py-0.5 rounded font-pixel text-[8px] sm:text-[9px] bg-amber-950 text-amber-300 border border-amber-400 shrink-0'
       : 'px-2 py-0.5 rounded font-pixel text-[8px] sm:text-[9px] bg-cyan-950 text-cyan-300 border border-cyan-400 shrink-0';
     statusBadge.textContent = isWhite ? 'WHITE MOVE' : 'BLACK MOVE';
-    statusMsg.textContent = `${actorName}: Select a piece on a playable board at T${present.t}-${present.color.toUpperCase()} (${remainingPlayable} playable).`;
+    statusMsg.textContent =
+      futureLockedCount > 0
+        ? `${actorName}: Play at T${present.t}-${present.color.toUpperCase()} (${remainingPlayable} playable • ${futureLockedCount} locked in future).`
+        : `${actorName}: Select a piece on a playable board at T${present.t}-${present.color.toUpperCase()} (${remainingPlayable} playable).`;
   }
 }
 
@@ -761,6 +770,20 @@ function selectSquareOnBoard(board, x, y) {
   }
 
   if (board.isPlayable && board.color === APP.mv.activePlayer) {
+    if (APP.mv.isBoardInFuture(board)) {
+      const present = APP.mv.getPresentInfo();
+      APP.selected = null;
+      updateSelectionOverlay();
+      SFX.play('error');
+      const statusBadge = document.getElementById('statusBadge');
+      statusBadge.className =
+        'px-2 py-0.5 rounded font-pixel text-[8px] sm:text-[9px] bg-slate-800 text-amber-300 border border-amber-400 shrink-0';
+      statusBadge.textContent = 'FUTURE LOCKED';
+      document.getElementById('statusMessage').textContent =
+        `Cannot move from ${formatTimeline(board.l)} • T${board.t}-${board.color.toUpperCase()} yet—wait until The Present bar (T${present.t}-${present.color.toUpperCase()}) catches up!`;
+      return;
+    }
+
     const p = board.grid[y][x];
     if (p && p.color === APP.mv.activePlayer) {
       if (APP.selected && APP.selected.key === board.key && APP.selected.x === x && APP.selected.y === y) {
@@ -851,7 +874,7 @@ function executeStagedMove(move) {
     return;
   }
 
-  const remainingPlayable = APP.mv.getPlayableBoards(APP.mv.activePlayer).length;
+  const remainingPlayable = APP.mv.getMovableBoards(APP.mv.activePlayer).length;
   if (APP.autoSubmit && canSubmitCurrentTurn() && remainingPlayable === 0) {
     APP.autoSubmitScheduled = true;
     refreshThreatAndHUDState();

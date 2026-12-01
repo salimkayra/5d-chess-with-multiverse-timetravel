@@ -368,6 +368,7 @@ export const TUTORIAL_PAGES = [
       <h3 class="font-pixel text-xs text-fuchsia-300">THE PRESENT &amp; +1 ACTIVE RULE</h3>
       <div class="bg-slate-900/90 p-3 rounded border border-slate-700 space-y-2 text-sm sm:text-base">
         <p><strong class="text-emerald-300">THE PRESENT BEAM:</strong> Highlights the earliest half-turn among all <strong>ACTIVE</strong> timelines. You must make moves until The Present shifts to your opponent's color.</p>
+        <p><strong class="text-cyan-300">FUTURE LOCK (🔒 FUTURE):</strong> You cannot move pieces from boards ahead of The Present bar—play at The Present until the bar catches up and unlocks those future boards!</p>
         <p><strong class="text-fuchsia-300">BRANCHING HISTORY:</strong> Landing on a historical board spawns a new parallel timeline without overwriting the past. Hovering a branch target previews the ghost board!</p>
         <p><strong class="text-amber-300">+1 ACTIVE RULE:</strong> Active timelines are bounded by <code>[-min(B, W+1), +min(W, B+1)]</code>. Extra timelines beyond +1 become <strong>INACTIVE</strong> (optional to move on) so neither player can stall forever!</p>
       </div>

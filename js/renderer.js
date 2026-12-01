@@ -461,7 +461,9 @@ export class MultiverseRenderer {
     for (const board of app.mv.boards.values()) {
       const { wx, wy } = boardOriginWorld(board.l, board.col);
       const isActiveL = app.mv.isTimelineActive(board.l);
-      const isCurrentActorPlayable = board.isPlayable && board.color === app.mv.activePlayer && !app.gameOver;
+      const isFutureLocked = board.isPlayable && board.col > present.col;
+      const isCurrentActorPlayable =
+        board.isPlayable && !isFutureLocked && board.color === app.mv.activePlayer && !app.gameOver;
       const boardMoves = destByBoard.get(board.key) || [];
 
       ctx.fillStyle = theme.boardShadow;
@@ -487,7 +489,7 @@ export class MultiverseRenderer {
       ctx.fillRect(wx - 5, wy - 5, BOARD_PX + 10, BOARD_PX + 10);
       ctx.strokeStyle = borderColor;
       ctx.lineWidth = borderWidth;
-      if (board.isPlayable && !isActiveL) ctx.setLineDash([6, 4]);
+      if (board.isPlayable && (!isActiveL || isFutureLocked)) ctx.setLineDash([6, 4]);
       ctx.strokeRect(wx - 4, wy - 4, BOARD_PX + 8, BOARD_PX + 8);
       if (theme.sketchWobble) {
         ctx.lineWidth = 1.2;
@@ -498,12 +500,19 @@ export class MultiverseRenderer {
       // Board Top Header
       ctx.font = theme.fontSub;
       ctx.textAlign = 'left';
-      ctx.fillStyle = board.isPlayable
-        ? board.color === 'w'
-          ? theme.boardHeaderWhite
-          : theme.boardHeaderBlack
-        : theme.boardHeaderHistory;
-      const stateTag = board.isPlayable ? (isCurrentActorPlayable && humanActive ? '★ PLAY' : 'WAIT') : 'HISTORY';
+      ctx.fillStyle =
+        board.isPlayable && !isFutureLocked
+          ? board.color === 'w'
+            ? theme.boardHeaderWhite
+            : theme.boardHeaderBlack
+          : theme.boardHeaderHistory;
+      const stateTag = board.isPlayable
+        ? isFutureLocked
+          ? '🔒 FUTURE'
+          : isCurrentActorPlayable && humanActive
+            ? '★ PLAY'
+            : 'WAIT'
+        : 'HISTORY';
       ctx.fillText(`T${board.t}-${board.color.toUpperCase()} [${stateTag}]`, wx, wy - 9);
 
       // Warp Portal / Parallel Beacon Badge on distant target boards
@@ -526,8 +535,8 @@ export class MultiverseRenderer {
         ctx.fillText(hasBranch ? `WARP (${boardMoves.length})` : `JUMP (${boardMoves.length})`, wx + BOARD_PX - 35, wy - 10);
       }
 
-      const lightSq = board.isPlayable ? theme.lightPlayable : theme.lightHistory;
-      const darkSq = board.isPlayable ? theme.darkPlayable : theme.darkHistory;
+      const lightSq = board.isPlayable && !isFutureLocked ? theme.lightPlayable : theme.lightHistory;
+      const darkSq = board.isPlayable && !isFutureLocked ? theme.darkPlayable : theme.darkHistory;
 
       for (let y = 0; y < 8; y++) {
         for (let x = 0; x < 8; x++) {
@@ -561,14 +570,23 @@ export class MultiverseRenderer {
           if (piece) {
             const sp = getSprite(piece.color, piece.type, themeId);
             if (sp) {
+              ctx.save();
+              if (isFutureLocked) ctx.globalAlpha = 0.72;
               if (theme.pixelated) {
                 ctx.fillStyle = 'rgba(2, 6, 23, 0.45)';
                 ctx.fillRect(sx + 3, sy + 16, SQ_PX - 6, 2);
               }
               ctx.drawImage(sp, sx + 1.5, sy + 1.5, SQ_PX - 3, SQ_PX - 3);
+              ctx.restore();
             }
           }
         }
+      }
+
+      // Subtle Future-Lock veil on boards waiting for The Present bar to catch up
+      if (isFutureLocked && boardMoves.length === 0) {
+        ctx.fillStyle = themeId === 'sketch' ? 'rgba(245, 238, 220, 0.24)' : 'rgba(15, 23, 42, 0.24)';
+        ctx.fillRect(wx, wy, BOARD_PX, BOARD_PX);
       }
 
       // Color-Coded Legal Move Highlights (Theme-styled)
