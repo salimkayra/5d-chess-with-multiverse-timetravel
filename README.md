@@ -38,7 +38,12 @@ Then open **[http://localhost:8000/](http://localhost:8000/)** in your browser.
 
 ---
 
-## Graphic Styles & 3D Timeline Stack View
+## Graphic Styles, History/Parallel Views & 3D Stack View
+
+### History View (`H`) & Parallel View (`P`)
+Inspired by official 5D Chess visualization tools, switch views live from the top HUD or directly inside the Piece Inspector:
+- **History View (`HISTORY` / Press `H`):** Isolates a single timeline across turns and hides opponent half-turn clutter by default (`OPP TURNS:OFF`) so same-color turns (`T1 → T2 → T3`) sit edge-to-edge with a **Time-Axis anchor rail** and step-by-step **4D ray trajectories**.
+- **Parallel View (`PARALLEL` / Press `P`):** Vertically aligns every parallel timeline (`L+n ... L0 ... L-n`) at the same turn with a **Parallel-Axis anchor rail** and an optional **`±1 TURN`** toggle to inspect `(T, L)` Pawn/Bishop/Unicorn/Dragon diagonals cleanly.
 
 ### 3D Timeline Stack View (`VIEW: 3D STACK` / Press `V`)
 Toggle between the classic **2D Multiverse Grid** and an interactive **3D Timeline Stack Render** anytime:
@@ -123,6 +128,8 @@ Play as White or Black in any variant against 5 rated AI tiers:
 | --- | --- |
 | Select piece / play move | Left-click or tap square in 2D Grid or 3D Stack (or click 4D jump chips in inspector) |
 | Toggle 2D Grid / 3D Timeline Stack | **`V`** or **`VIEW:2D GRID / 3D STACK`** button |
+| Toggle History View (single-timeline slice) | **`H`** or **`HISTORY`** button |
+| Toggle Parallel View (same-turn timeline slice) | **`P`** or **`PARALLEL`** button |
 | Toggle Admin God Panel *(admins only)* | **`G`** or **`★ GOD PANEL`** button |
 | Pan (2D) / Orbit & Lift (3D) | Click-drag (`Shift+Drag` to lift in 3D), touch-drag, `WASD`, or Arrow keys |
 | Zoom camera | Mouse wheel, pinch-to-zoom, or `+` / `-` HUD buttons |
