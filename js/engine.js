@@ -414,6 +414,41 @@ export function isSquareSpatiallyAttacked(board, tx, ty, byColor) {
   return false;
 }
 
+export function isCastlingSquareAttacked4D(mv, board, tx, ty, byColor) {
+  if (isSquareSpatiallyAttacked(board, tx, ty, byColor)) return true;
+
+  // Check if any opponent playable board on another timeline/turn attacks (board.l, nextT, tx, ty)
+  const ns = nextSlot(board.t, board.color);
+  const sim = mv.clone();
+  const simOrigin = sim.getBoard(board.l, board.t, board.color);
+  if (!simOrigin) return false;
+  simOrigin.isPlayable = false;
+  const probeGrid = cloneGrid(simOrigin.grid);
+  // Temporarily clear the target transit square so enemy attackers can land on it
+  if (!probeGrid[ty][tx] || probeGrid[ty][tx].color === board.color) {
+    probeGrid[ty][tx] = { type: 'P', color: board.color, hasMoved: true };
+  }
+  const probeBoard = new Board(board.l, ns.t, ns.color, probeGrid, true);
+  sim.addBoard(probeBoard);
+
+  for (const oppBoard of sim.getPlayableBoards(byColor)) {
+    if (oppBoard.key === probeBoard.key) continue;
+    for (let oy = 0; oy < 8; oy++) {
+      for (let ox = 0; ox < 8; ox++) {
+        const p = oppBoard.grid[oy][ox];
+        if (!p || p.color !== byColor) continue;
+        const oppMoves = generatePieceMovesFromBoard(sim, oppBoard, ox, oy, false, {
+          ignorePresentLock: true
+        });
+        if (oppMoves.some((m) => m.to.key === probeBoard.key && m.to.x === tx && m.to.y === ty)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 export function generatePieceMovesFromBoard(mv, board, x, y, includeCastling = true, options = {}) {
   const piece = board.grid[y][x];
   if (!piece || piece.color !== board.color) return [];
@@ -425,15 +460,35 @@ export function generatePieceMovesFromBoard(mv, board, x, y, includeCastling = t
   const pushMove = (nl, nt, nx, ny, extra = {}) => {
     const targetBoard = mv.getBoard(nl, nt, color);
     if (!targetBoard) return;
-    const isSpatial = nl === board.l && nt === board.t;
+    const dx = nx - x;
+    const dy = ny - y;
+    const dt = nt - board.t;
+    const dl = nl - board.l;
+    const axes =
+      (dx !== 0 ? 1 : 0) +
+      (dy !== 0 ? 1 : 0) +
+      (dt !== 0 ? 1 : 0) +
+      (dl !== 0 ? 1 : 0);
+    const isSpatial = dl === 0 && dt === 0;
     const isBranch = !isSpatial && !targetBoard.isPlayable;
     const isParallel = !isSpatial && targetBoard.isPlayable;
+    const plane = isSpatial
+      ? 'spatial'
+      : dl === 0
+        ? 'history'
+        : dt === 0
+          ? 'parallel'
+          : 'multiverse';
     const capturedCell = extra.enPassant ? { type: 'P' } : targetBoard.grid[ny][nx];
     const needsPromo = piece.type === 'P' && ((color === 'w' && ny === 0) || (color === 'b' && ny === 7));
 
     moves.push({
       from: { l: board.l, t: board.t, color, x, y, key: board.key },
       to: { l: nl, t: nt, color, x: nx, y: ny, key: targetBoard.key },
+      delta: { dx, dy, dt, dl },
+      axes,
+      plane,
+      rayPath: extra.rayPath ? extra.rayPath.map((pt) => ({ ...pt })) : [],
       pieceType: piece.type,
       color,
       captured: capturedCell ? capturedCell.type : null,
@@ -460,6 +515,7 @@ export function generatePieceMovesFromBoard(mv, board, x, y, includeCastling = t
     const maxStep = Math.max(8, board.t + 8, mv.maxWhiteL - mv.minBlackL + 2);
     for (const dir of DIRS_4D) {
       if (!slideAxes.includes(dir.axes)) continue;
+      const rayPath = [];
       for (let step = 1; step <= maxStep; step++) {
         const nx = x + dir.dx * step;
         const ny = y + dir.dy * step;
@@ -470,16 +526,17 @@ export function generatePieceMovesFromBoard(mv, board, x, y, includeCastling = t
         if (!tb) break;
         const occ = tb.grid[ny][nx];
         if (!occ) {
-          pushMove(nl, nt, nx, ny);
+          pushMove(nl, nt, nx, ny, { rayPath });
+          rayPath.push({ l: nl, t: nt, x: nx, y: ny, key: tb.key });
         } else {
-          if (occ.color !== color) pushMove(nl, nt, nx, ny);
+          if (occ.color !== color) pushMove(nl, nt, nx, ny, { rayPath });
           break;
         }
       }
     }
   }
 
-  // 2. King: 1 step in all 80 4D vectors + Symmetric Spatial Castling
+  // 2. King: 1 step in all 80 4D vectors + Symmetric Spatial Castling (guarded against 4D checks)
   if (piece.type === 'K') {
     for (const dir of DIRS_4D) {
       const nx = x + dir.dx;
@@ -497,13 +554,13 @@ export function generatePieceMovesFromBoard(mv, board, x, y, includeCastling = t
 
     if (includeCastling && !piece.hasMoved) {
       const homeY = color === 'w' ? 7 : 0;
-      if (x === 4 && y === homeY && !isSquareSpatiallyAttacked(board, 4, homeY, oppColor)) {
+      if (x === 4 && y === homeY && !isCastlingSquareAttacked4D(mv, board, 4, homeY, oppColor)) {
         const kr = board.grid[homeY][7];
         if (
           kr && kr.type === 'R' && kr.color === color && !kr.hasMoved &&
           !board.grid[homeY][5] && !board.grid[homeY][6] &&
-          !isSquareSpatiallyAttacked(board, 5, homeY, oppColor) &&
-          !isSquareSpatiallyAttacked(board, 6, homeY, oppColor)
+          !isCastlingSquareAttacked4D(mv, board, 5, homeY, oppColor) &&
+          !isCastlingSquareAttacked4D(mv, board, 6, homeY, oppColor)
         ) {
           pushMove(board.l, board.t, 6, homeY, { castling: 'K' });
         }
@@ -511,8 +568,8 @@ export function generatePieceMovesFromBoard(mv, board, x, y, includeCastling = t
         if (
           qr && qr.type === 'R' && qr.color === color && !qr.hasMoved &&
           !board.grid[homeY][1] && !board.grid[homeY][2] && !board.grid[homeY][3] &&
-          !isSquareSpatiallyAttacked(board, 3, homeY, oppColor) &&
-          !isSquareSpatiallyAttacked(board, 2, homeY, oppColor)
+          !isCastlingSquareAttacked4D(mv, board, 3, homeY, oppColor) &&
+          !isCastlingSquareAttacked4D(mv, board, 2, homeY, oppColor)
         ) {
           pushMove(board.l, board.t, 2, homeY, { castling: 'Q' });
         }
@@ -543,13 +600,15 @@ export function generatePieceMovesFromBoard(mv, board, x, y, includeCastling = t
     const startY = color === 'w' ? 6 : 1;
     const fwdL = color === 'w' ? -1 : 1;
 
-    // Spatial forward 1 & double-step from start rank
+    // Spatial forward 1 & strict first-move double-step from start rank
     const ny1 = y + fwdY;
     if (ny1 >= 0 && ny1 <= 7 && !board.grid[ny1][x]) {
       pushMove(board.l, board.t, x, ny1);
       const ny2 = y + fwdY * 2;
-      if ((!piece.hasMoved || y === startY) && y === startY && !board.grid[ny2][x]) {
-        pushMove(board.l, board.t, x, ny2);
+      if (!piece.hasMoved && y === startY && !board.grid[ny2][x]) {
+        pushMove(board.l, board.t, x, ny2, {
+          rayPath: [{ l: board.l, t: board.t, x, y: ny1, key: board.key }]
+        });
       }
     }
 
@@ -573,7 +632,7 @@ export function generatePieceMovesFromBoard(mv, board, x, y, includeCastling = t
       }
     }
 
-    // Cross-timeline forward step (dl = fwdL, double-step dl = 2 * fwdL if unmoved)
+    // Cross-timeline forward step (dl = fwdL, strict first-move double-step dl = 2 * fwdL)
     const nl1 = board.l + fwdL;
     const tb1 = mv.getBoard(nl1, board.t, color);
     if (tb1 && !tb1.grid[y][x]) {
@@ -582,7 +641,9 @@ export function generatePieceMovesFromBoard(mv, board, x, y, includeCastling = t
         const nl2 = board.l + fwdL * 2;
         const tb2 = mv.getBoard(nl2, board.t, color);
         if (tb2 && !tb2.grid[y][x]) {
-          pushMove(nl2, board.t, x, y);
+          pushMove(nl2, board.t, x, y, {
+            rayPath: [{ l: nl1, t: board.t, x, y, key: tb1.key }]
+          });
         }
       }
     }

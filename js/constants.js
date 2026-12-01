@@ -13,6 +13,17 @@ export const PIECE_NAMES = {
   D: 'DRAGON'
 };
 
+export const PIECE_MOVEMENT_HINTS = {
+  R: '1 axis: straight along File, Rank, Time (History), or Timelines (Parallel).',
+  B: '2 equal axes: diagonal in Space (X,Y), History (X/Y,T), Parallel (X/Y,L), or Time+Timeline (T,L).',
+  N: 'L-leap (2+1) across any 2 axes (Space, Time, or Timelines). Jumps pieces & void.',
+  Q: '1, 2, 3, or 4 equal axes across Space, Time (History), and Parallel Timelines.',
+  K: '1 step in any 1–4 axes (Space, History, or Parallel) + spatial castling.',
+  P: '1 forward in Rank or Timeline (2 on first move). Captures diagonally in (X,Y) or (T,L).',
+  U: '3 equal axes (triagonal): e.g., File + Rank + Time, or File + Time + Timeline.',
+  D: 'All 4 axes equally (quadragonal): File + Rank + Time + Timeline at once.'
+};
+
 export const PIECE_VALUES = {
   P: 100,
   N: 320,
