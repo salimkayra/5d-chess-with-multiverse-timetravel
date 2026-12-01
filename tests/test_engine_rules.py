@@ -703,7 +703,11 @@ def test_present_bar_locks_future_boards_until_catch_up() -> None:
         const blackAiMoves = computeAIMoveset(mv, 3);
         assert.ok(blackAiMoves && blackAiMoves.length === 1);
         assert.equal(blackAiMoves[0].from.l, 1);
-        assert.equal(applyMoveToMultiverse(mv, blackAiMoves[0], false), true);
+
+        // Advance L+1 deterministically with spatial moves so Present marches T1-B -> T2-W -> T2-B
+        const blackSpatial = generatePieceMovesFromBoard(mv, presentBoard, 7, 1).find((m) => m.isSpatial);
+        assert.ok(blackSpatial, 'Black h7 pawn has spatial move on L+1 T1-B');
+        assert.equal(applyMoveToMultiverse(mv, blackSpatial, false), true);
         mv.activePlayer = 'w';
 
         // Present advances to T2-W (col=2); L0 T2-B (col=3) is STILL locked in the future
@@ -715,7 +719,10 @@ def test_present_bar_locks_future_boards_until_catch_up() -> None:
         const whiteAiMoves = computeAIMoveset(mv, 3);
         assert.ok(whiteAiMoves && whiteAiMoves.length === 1);
         assert.equal(whiteAiMoves[0].from.l, 1);
-        assert.equal(applyMoveToMultiverse(mv, whiteAiMoves[0], false), true);
+        const whitePresentBoard = mv.getBoard(1, 2, 'w');
+        const whiteSpatial = generatePieceMovesFromBoard(mv, whitePresentBoard, 5, 6).find((m) => m.isSpatial);
+        assert.ok(whiteSpatial, 'White f2 pawn has spatial move on L+1 T2-W');
+        assert.equal(applyMoveToMultiverse(mv, whiteSpatial, false), true);
         mv.activePlayer = 'b';
 
         // The Present bar has now caught up to T2-B (col=3): BOTH L+1 and L0 unlock!
@@ -726,5 +733,96 @@ def test_present_bar_locks_future_boards_until_catch_up() -> None:
         assert.equal(mv.getMovableBoards('b').length, 2);
         assert.equal(mv.getFutureLockedBoards('b').length, 0);
         assert.ok(generatePieceMovesFromBoard(mv, unlockedL0, 6, 0).length > 0);
+        """
+    )
+
+
+def test_5d_movement_refinements_and_history_parallel_views() -> None:
+    _run_node(
+        """
+        import assert from 'node:assert/strict';
+        import { PIECE_MOVEMENT_HINTS } from './js/constants.js';
+        import {
+          Board,
+          Multiverse,
+          emptyGrid,
+          putPiece,
+          generatePieceMovesFromBoard
+        } from './js/engine.js';
+        import { PUZZLES } from './js/scenarios.js';
+        import { computeViewLayout, findSquareInViewLayout } from './js/view_layouts.js';
+
+        // 1. All 8 piece types have 5D movement rule hints
+        for (const p of ['P', 'R', 'N', 'B', 'Q', 'K', 'U', 'D']) {
+          assert.ok(PIECE_MOVEMENT_HINTS[p] && PIECE_MOVEMENT_HINTS[p].length > 10);
+        }
+
+        // 2. Strict first-move Pawn double-step (moved pawn on start rank cannot double-step)
+        const mvP = new Multiverse();
+        const gp = emptyGrid();
+        putPiece(gp, 'e1', 'w', 'K', true);
+        putPiece(gp, 'e8', 'b', 'K', true);
+        putPiece(gp, 'a2', 'w', 'P', false);
+        putPiece(gp, 'b2', 'w', 'P', true);
+        const bp = new Board(0, 1, 'w', gp, true);
+        mvP.addBoard(bp);
+        const unmovedP = generatePieceMovesFromBoard(mvP, bp, 0, 6);
+        assert.ok(unmovedP.some(m => m.to.y === 4 && m.plane === 'spatial' && m.rayPath.length === 1));
+        const movedP = generatePieceMovesFromBoard(mvP, bp, 1, 6);
+        assert.equal(movedP.some(m => m.to.y === 4), false);
+
+        // 3. 4D Castling check blocks castling through a cross-timeline Rook attack
+        const mvC = new Multiverse();
+        mvC.minBlackL = -1;
+        const gc = emptyGrid();
+        putPiece(gc, 'e1', 'w', 'K', false);
+        putPiece(gc, 'h1', 'w', 'R', false);
+        putPiece(gc, 'a1', 'w', 'R', false);
+        putPiece(gc, 'e8', 'b', 'K', false);
+        const bc0 = new Board(0, 2, 'w', gc, true);
+        mvC.addBoard(bc0);
+        const gm1 = emptyGrid();
+        putPiece(gm1, 'e1', 'w', 'K', true);
+        putPiece(gm1, 'e8', 'b', 'K', true);
+        putPiece(gm1, 'f1', 'b', 'R', true);
+        mvC.addBoard(new Board(-1, 2, 'b', gm1, true));
+        const kMoves = generatePieceMovesFromBoard(mvC, bc0, 4, 7);
+        assert.equal(kMoves.some(m => m.castling === 'K'), false, '4D Rook on L-1 f1 blocks White O-O');
+        assert.equal(kMoves.some(m => m.castling === 'Q'), true, 'White O-O-O stays legal');
+
+        // 4. History View hides opponent half-turns, preserves exact picking & rayPath metadata
+        const mv1 = PUZZLES[0].build();
+        const histW = computeViewLayout(mv1, 'history', { historyTimeline: 0, historyShowOpponent: false, sliceColor: 'w' });
+        assert.equal(histW.entries.length, 3);
+        assert.deepEqual(histW.entries.map(e => e.board.key), ['0,1,w', '0,2,w', '0,3,w']);
+        const histAll = computeViewLayout(mv1, 'history', { historyTimeline: 0, historyShowOpponent: true, sliceColor: 'w' });
+        assert.equal(histAll.entries.length, 5);
+
+        const t1Pos = histW.posByKey.get('0,1,w');
+        const hitNorm = findSquareInViewLayout(t1Pos.wx + 10, t1Pos.wy + 10, histW, false);
+        assert.equal(hitNorm.board.key, '0,1,w');
+        assert.equal(hitNorm.x, 0);
+        assert.equal(hitNorm.y, 0);
+        const hitFlip = findSquareInViewLayout(t1Pos.wx + 10, t1Pos.wy + 10, histW, true);
+        assert.equal(hitFlip.x, 7);
+        assert.equal(hitFlip.y, 7);
+
+        // 5. Parallel View aligns same-turn parallel timelines vertically & counts off-slice moves
+        const mv2 = PUZZLES[1].build();
+        const parLayout = computeViewLayout(mv2, 'parallel', { parallelTurn: 2, parallelShowAdjacent: false, sliceColor: 'w' });
+        assert.equal(parLayout.entries.length, 2);
+        assert.equal(parLayout.posByKey.get('0,2,w').wx, parLayout.posByKey.get('-1,2,w').wx);
+        assert.ok(parLayout.posByKey.get('0,2,w').wy < parLayout.posByKey.get('-1,2,w').wy);
+
+        const parAdj = computeViewLayout(mv2, 'parallel', { parallelTurn: 2, parallelShowAdjacent: true, sliceColor: 'w' });
+        assert.equal(parAdj.entries.length, 3);
+
+        const rookBoard = mv2.getBoard(0, 2, 'w');
+        const rookMoves = generatePieceMovesFromBoard(mv2, rookBoard, 7, 1);
+        const parJump = rookMoves.find(m => m.to.key === '-1,2,w' && m.to.x === 7 && m.to.y === 1);
+        assert.ok(parJump && parJump.plane === 'parallel' && parJump.axes === 1 && parJump.delta.dl === -1);
+        const sel = { l: 0, t: 2, color: 'w', x: 7, y: 1, key: rookBoard.key, moves: rookMoves };
+        const histWithSel = computeViewLayout(mv2, 'history', { selected: sel, historyTimeline: 0, historyShowOpponent: false });
+        assert.ok(histWithSel.hiddenMoveCounts.inParallel >= 1);
         """
     )
