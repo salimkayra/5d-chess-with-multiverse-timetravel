@@ -56,6 +56,12 @@
       <button id="btnViewMode" class="retro-btn bg-cyan-800 text-cyan-100 border-cyan-300 px-2 py-1.5 text-[8px]" title="Toggle between 2D Multiverse Grid and 3D Timeline Stack Render [V]">
         VIEW:2D GRID
       </button>
+      <button id="btnHistoryView" class="retro-btn bg-slate-800 text-fuchsia-200 border-fuchsia-500 px-2 py-1.5 text-[8px]" title="History View: isolate one timeline across turns & hide opponent half-turns [H]">
+        HISTORY
+      </button>
+      <button id="btnParallelView" class="retro-btn bg-slate-800 text-cyan-200 border-cyan-500 px-2 py-1.5 text-[8px]" title="Parallel View: align parallel timelines at the same turn [P]">
+        PARALLEL
+      </button>
       <button id="btnThemeCycle" class="retro-btn bg-fuchsia-900 text-fuchsia-100 border-fuchsia-400 px-2 py-1.5 text-[8px]" title="Switch graphic style: 8-Bit, Realistic, or Sketch">
         STYLE:8-BIT
       </button>
@@ -112,6 +118,26 @@
         RESET 3D
       </button>
       <span class="hidden xl:inline text-xs text-slate-400">Drag: Orbit &bull; Shift+Drag/W-S: Lift &bull; Click: Play</span>
+    </div>
+
+    <!-- History View & Parallel View Controls Bar (visible in History or Parallel mode) -->
+    <div id="sliceViewBar" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-20 retro-panel px-3 py-2 border-fuchsia-400 flex flex-wrap items-center justify-center gap-2 max-w-[95vw] pointer-events-auto">
+      <span id="sliceViewTitle" class="font-pixel text-[8px] text-fuchsia-300 shrink-0">HISTORY VIEW:</span>
+      <div id="sliceViewTabs" class="flex flex-wrap items-center gap-1"></div>
+      <div class="h-4 w-[1px] bg-slate-600/80 hidden sm:block"></div>
+      <button id="btnSliceShowAdj" class="hidden px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-cyan-500 text-xs text-cyan-200" title="Show ±1 adjacent turns alongside this turn to spot diagonal (T,L) captures & Unicorn/Dragon moves">
+        ±1 TURN:OFF
+      </button>
+      <button id="btnSliceShowOpp" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-500 text-xs text-slate-200" title="Toggle opponent half-turn boards on/off">
+        OPP TURNS:OFF
+      </button>
+      <button id="btnSliceSwitchPeer" class="px-2 py-0.5 rounded bg-cyan-950 hover:bg-cyan-900 border border-cyan-400 text-xs text-cyan-200">
+        PARALLEL [P]
+      </button>
+      <button id="btnSliceExitToGrid" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-400 text-xs text-slate-100">
+        2D GRID
+      </button>
+      <button id="sliceViewNotice" class="hidden px-2 py-0.5 rounded bg-amber-950 hover:bg-amber-900 border border-amber-400 text-xs text-amber-200 font-bold"></button>
     </div>
 
     <!-- Optional Pass-and-Play Privacy Handoff Curtain -->
@@ -296,8 +322,22 @@
         </div>
         <button id="btnClearSel" class="text-slate-400 hover:text-white px-1.5 text-xl leading-none" title="Deselect [Esc]">&times;</button>
       </div>
+      <div id="selectedPieceRule" class="mt-1.5 text-[11px] text-amber-200/95 bg-slate-900/80 border border-slate-700 rounded px-2 py-1 leading-snug">
+        1 axis: straight along File, Rank, Time, or Timelines.
+      </div>
       <div class="mt-1.5 text-xs sm:text-sm text-slate-200 flex items-center justify-between">
-        <span id="selectedMoveSummary">Spatial: 0 | Parallel: 0 | Time: 0</span>
+        <span id="selectedMoveSummary">Spatial: 0 | History: 0 | Parallel: 0</span>
+      </div>
+      <div class="mt-1.5 grid grid-cols-3 gap-1">
+        <button id="btnSelHistoryView" class="px-1.5 py-1 rounded bg-fuchsia-950 hover:bg-fuchsia-900 border border-fuchsia-400 text-[11px] text-fuchsia-200 font-bold" title="Isolate this piece's Timeline History [H]">
+          HISTORY [H]
+        </button>
+        <button id="btnSelParallelView" class="px-1.5 py-1 rounded bg-cyan-950 hover:bg-cyan-900 border border-cyan-400 text-[11px] text-cyan-200 font-bold" title="Isolate Parallel Timelines at this Turn [P]">
+          PARALLEL [P]
+        </button>
+        <button id="btnSelGridView" class="px-1.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-500 text-[11px] text-slate-200" title="Show full 2D Multiverse Grid">
+          2D GRID
+        </button>
       </div>
       <div id="jumpTargetsContainer" class="hidden mt-1.5 pt-1.5 border-t border-slate-700/80">
         <div class="text-xs uppercase tracking-wider text-fuchsia-300 font-bold mb-1">4D Parallel &amp; Time Targets (Hover to Preview):</div>

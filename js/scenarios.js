@@ -347,6 +347,7 @@ export const TUTORIAL_PAGES = [
         <div><strong class="text-amber-300">WHITE TIMELINES (+L):</strong> Branch ABOVE L0 (<code>L+1, L+2...</code>). Playable White boards glow warm ivory/gold.</div>
         <div><strong class="text-cyan-300">BLACK TIMELINES (-L):</strong> Branch BELOW L0 (<code>L-1, L-2...</code>). Playable Black boards glow neon cyan/purple.</div>
       </div>
+      <p><strong class="text-fuchsia-300">HISTORY VIEW [H] &amp; PARALLEL VIEW [P]:</strong> Use <strong>HISTORY</strong> to isolate one timeline across turns (hiding opponent clutter so time moves line up!) and <strong>PARALLEL</strong> to align parallel timelines at the same turn (with optional <code>±1 TURN</code> neighbors)!</p>
       <p><strong class="text-emerald-300">GRAPHIC STYLES:</strong> Switch anytime between <strong>8-BIT</strong> (pixel arcade), <strong>REALISTIC</strong> (Staunton mahogany &amp; marble), and <strong>SKETCH</strong> (hand-drawn ink on parchment) right from the top bar!</p>
     </div>
   `,

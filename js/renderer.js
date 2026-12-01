@@ -7,6 +7,7 @@ import { BOARD_PX, COL_STRIDE, ROW_STRIDE, SQ_PX } from './constants.js';
 import { formatTimeline, halfTurnOf, nextSlot } from './engine.js';
 import { getSprite } from './sprites.js';
 import { getTheme } from './themes.js';
+import { computeViewLayout, findSquareInViewLayout } from './view_layouts.js';
 
 // +L (White branches) rendered ABOVE L0 (-l * ROW_STRIDE); -L (Black branches) BELOW L0
 export function boardOriginWorld(l, col) {
@@ -60,6 +61,32 @@ export class MultiverseRenderer {
     };
   }
 
+  getActiveLayout() {
+    const sv = this.app.sliceView || {};
+    const mode =
+      this.app.viewMode === 'history' || this.app.viewMode === 'parallel'
+        ? this.app.viewMode
+        : 'grid2d';
+    return computeViewLayout(this.app.mv, mode, {
+      selected: this.app.selected,
+      historyTimeline: sv.historyTimeline,
+      historyShowOpponent: sv.historyShowOpponent,
+      parallelTurn: sv.parallelTurn,
+      parallelShowAdjacent: sv.parallelShowAdjacent,
+      parallelShowOpponent: sv.parallelShowOpponent
+    });
+  }
+
+  squareCenterInLayout(layout, boardKey, x, y, flipped) {
+    const entry = layout.posByKey.get(boardKey);
+    if (!entry) return null;
+    const { vx, vy } = logicalToVisualSquare(x, y, flipped);
+    return {
+      cx: entry.wx + (vx + 0.5) * SQ_PX,
+      cy: entry.wy + (vy + 0.5) * SQ_PX
+    };
+  }
+
   findSquareAtScreenPos(clientX, clientY) {
     if (!this.app.mv) return null;
     const rect = this.canvas.getBoundingClientRect();
@@ -67,17 +94,8 @@ export class MultiverseRenderer {
     const sy = clientY - rect.top;
     const { wx, wy } = this.screenToWorld(sx, sy);
     const flipped = this.isBoardFlipped();
-
-    for (const board of this.app.mv.boards.values()) {
-      const orig = boardOriginWorld(board.l, board.col);
-      if (wx >= orig.wx && wx < orig.wx + BOARD_PX && wy >= orig.wy && wy < orig.wy + BOARD_PX) {
-        const vx = Math.floor((wx - orig.wx) / SQ_PX);
-        const vy = Math.floor((wy - orig.wy) / SQ_PX);
-        const { x, y } = visualToLogicalSquare(vx, vy, flipped);
-        return { board, x, y };
-      }
-    }
-    return null;
+    const layout = this.getActiveLayout();
+    return findSquareInViewLayout(wx, wy, layout, flipped);
   }
 
   setCameraImmediate(x, y, z = this.app.zoom) {
@@ -88,19 +106,25 @@ export class MultiverseRenderer {
 
   focusBoard(boardKey) {
     if (!this.app.mv) return;
-    const b = this.app.mv.boards.get(boardKey);
-    if (!b) return;
-    const { wx, wy } = boardOriginWorld(b.l, b.col);
-    this.app.targetCamX = wx + BOARD_PX / 2;
-    this.app.targetCamY = wy + BOARD_PX / 2;
+    const layout = this.getActiveLayout();
+    const entry = layout.posByKey.get(boardKey);
+    if (!entry) return;
+    this.app.targetCamX = entry.wx + BOARD_PX / 2;
+    this.app.targetCamY = entry.wy + BOARD_PX / 2;
     this.app.targetZoom = Math.max(0.95, Math.min(1.4, this.app.targetZoom));
   }
 
   focusCameraOnPresent(immediate = false, adjustZoom = false) {
     if (!this.app.mv) return;
+    const layout = this.getActiveLayout();
+    if (layout.mode === 'history' || layout.mode === 'parallel') {
+      this.fitEntireMultiverse(immediate);
+      return;
+    }
+
     const present = this.app.mv.getPresentInfo();
     const playableAtPresent = this.app.mv
-      .getPlayableBoards(this.app.mv.activePlayer)
+      .getMovableBoards(this.app.mv.activePlayer)
       .filter((b) => b.col === present.col);
 
     let focusL = 0;
@@ -133,23 +157,13 @@ export class MultiverseRenderer {
 
   fitEntireMultiverse(immediate = false) {
     if (!this.app.mv || this.app.mv.boards.size === 0) return;
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
-
-    for (const b of this.app.mv.boards.values()) {
-      const { wx, wy } = boardOriginWorld(b.l, b.col);
-      minX = Math.min(minX, wx - 90);
-      maxX = Math.max(maxX, wx + BOARD_PX + 55);
-      minY = Math.min(minY, wy - 55);
-      maxY = Math.max(maxY, wy + BOARD_PX + 55);
-    }
+    const layout = this.getActiveLayout();
+    const { minX, maxX, minY, maxY } = layout.bounds;
 
     const rect = this.canvas.parentElement.getBoundingClientRect();
     const spanW = Math.max(260, maxX - minX);
     const spanH = Math.max(260, maxY - minY);
-    const tz = Math.max(0.32, Math.min(1.45, Math.min(rect.width / spanW, rect.height / spanH) * 0.88));
+    const tz = Math.max(0.32, Math.min(1.45, Math.min(rect.width / spanW, rect.height / spanH) * 0.86));
     const tx = (minX + maxX) / 2;
     const ty = (minY + maxY) / 2;
 
@@ -333,6 +347,7 @@ export class MultiverseRenderer {
 
     const pulse = 0.5 + 0.5 * Math.sin(timestamp * 0.0055);
     const flipped = this.isBoardFlipped();
+    const layout = this.getActiveLayout();
 
     ctx.save();
     ctx.translate(W / 2, H / 2);
@@ -343,26 +358,29 @@ export class MultiverseRenderer {
     // 1. Theme Backdrop Pattern (Stars / Paper Drafting Grid)
     this.drawWorldBackdrop(W, H, theme);
 
-    // 2. Timeline Horizontal Tracks & Left Badges (+L above L0, -L below L0)
-    const sortedL = Array.from(app.mv.timelines.keys()).sort((a, b) => b - a);
-    for (const l of sortedL) {
-      const chain = app.mv.timelines.get(l);
-      if (!chain || chain.length === 0) continue;
-      const firstB = chain[0];
-      const lastB = chain[chain.length - 1];
+    // 2. Timeline Horizontal Tracks & Left Badges (grouped from active layout)
+    const rowsByL = new Map();
+    for (const entry of layout.entries) {
+      if (!rowsByL.has(entry.board.l)) rowsByL.set(entry.board.l, []);
+      rowsByL.get(entry.board.l).push(entry);
+    }
+    const visibleTimelines = Array.from(rowsByL.keys()).sort((a, b) => b - a);
+    for (const l of visibleTimelines) {
+      const rowEntries = rowsByL.get(l).sort((a, b) => a.wx - b.wx);
+      if (rowEntries.length === 0) continue;
+      const firstE = rowEntries[0];
+      const lastE = rowEntries[rowEntries.length - 1];
       const isActive = app.mv.isTimelineActive(l);
-      const startPos = boardOriginWorld(l, firstB.col);
-      const endPos = boardOriginWorld(l, lastB.col);
-      const rowCenterY = -l * ROW_STRIDE;
+      const rowCenterY = firstE.wy + BOARD_PX / 2;
 
       ctx.fillStyle = isActive ? theme.trackActiveFill : theme.trackInactiveFill;
-      ctx.fillRect(startPos.wx - 24, startPos.wy - 14, endPos.wx - startPos.wx + BOARD_PX + 48, BOARD_PX + 28);
+      ctx.fillRect(firstE.wx - 24, firstE.wy - 14, lastE.wx - firstE.wx + BOARD_PX + 48, BOARD_PX + 28);
 
       ctx.strokeStyle = isActive ? theme.trackActiveStroke : theme.trackInactiveStroke;
       ctx.lineWidth = theme.sketchWobble ? 3 : 6;
       ctx.beginPath();
-      ctx.moveTo(startPos.wx, rowCenterY);
-      ctx.lineTo(endPos.wx + BOARD_PX, rowCenterY);
+      ctx.moveTo(firstE.wx, rowCenterY);
+      ctx.lineTo(lastE.wx + BOARD_PX, rowCenterY);
       ctx.stroke();
 
       // Timeline Badge
@@ -370,70 +388,109 @@ export class MultiverseRenderer {
       ctx.strokeStyle = l > 0 ? theme.badgeWhiteBorder : l < 0 ? theme.badgeBlackBorder : theme.badgeOriginBorder;
       if (!isActive) ctx.strokeStyle = theme.badgeInactiveBorder;
       ctx.lineWidth = 2.5;
-      ctx.fillRect(startPos.wx - 84, rowCenterY - 22, 70, 44);
-      ctx.strokeRect(startPos.wx - 84, rowCenterY - 22, 70, 44);
+      ctx.fillRect(firstE.wx - 84, rowCenterY - 22, 70, 44);
+      ctx.strokeRect(firstE.wx - 84, rowCenterY - 22, 70, 44);
 
       ctx.fillStyle = isActive ? theme.badgeActiveText : theme.badgeInactiveText;
       ctx.font = theme.fontTitle;
       ctx.textAlign = 'center';
-      ctx.fillText(formatTimeline(l), startPos.wx - 49, rowCenterY - 2);
+      ctx.fillText(formatTimeline(l), firstE.wx - 49, rowCenterY - 2);
 
       ctx.font = theme.fontSub;
       ctx.fillStyle = isActive ? theme.badgeStatusActive : theme.badgeStatusOptional;
-      ctx.fillText(isActive ? 'ACTIVE' : 'OPTIONAL', startPos.wx - 49, rowCenterY + 14);
+      ctx.fillText(isActive ? 'ACTIVE' : 'OPTIONAL', firstE.wx - 49, rowCenterY + 14);
+    }
+
+    // Parallel View vertical timeline-stack rails & turn column headers
+    if (layout.mode === 'parallel' && layout.entries.length > 0) {
+      const colsByX = new Map();
+      for (const e of layout.entries) {
+        const key = `${e.board.t},${e.board.color}`;
+        if (!colsByX.has(key)) colsByX.set(key, []);
+        colsByX.get(key).push(e);
+      }
+      for (const colEntries of colsByX.values()) {
+        colEntries.sort((a, b) => a.wy - b.wy);
+        const topE = colEntries[0];
+        const botE = colEntries[colEntries.length - 1];
+        const cx = topE.wx + BOARD_PX / 2;
+
+        ctx.save();
+        ctx.strokeStyle = theme.parallelColor;
+        ctx.globalAlpha = 0.35;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(cx, topE.wy);
+        ctx.lineTo(cx, botE.wy + BOARD_PX);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Turn Column Header Pill
+        const isFocalTurn = topE.board.t === layout.activeTurn;
+        ctx.fillStyle = isFocalTurn ? theme.presentHeaderBg : theme.badgeInactiveBg;
+        ctx.strokeStyle = isFocalTurn ? theme.parallelColor : theme.badgeInactiveBorder;
+        ctx.lineWidth = 2;
+        ctx.fillRect(topE.wx + 12, topE.wy - 48, BOARD_PX - 24, 20);
+        ctx.strokeRect(topE.wx + 12, topE.wy - 48, BOARD_PX - 24, 20);
+        ctx.fillStyle = isFocalTurn ? theme.presentHeaderText : theme.badgeInactiveText;
+        ctx.font = theme.fontPresent;
+        ctx.textAlign = 'center';
+        ctx.fillText(
+          `TURN ${topE.board.t} • ${topE.board.color === 'w' ? 'WHITE' : 'BLACK'}`,
+          cx,
+          topE.wy - 34
+        );
+      }
     }
 
     // 3. "THE PRESENT" Vertical Beam
     const present = app.mv.getPresentInfo();
-    const maxL = Math.max(...sortedL, 0);
-    const minL = Math.min(...sortedL, 0);
-    const presentX = present.col * COL_STRIDE - 12;
-    const beamTop = -maxL * ROW_STRIDE - BOARD_PX / 2 - 58;
-    const beamHeight = (maxL - minL) * ROW_STRIDE + BOARD_PX + 104;
     const readyToCommit = this.canSubmitCurrentTurn();
+    if (layout.presentBeam && layout.presentBeam.visible) {
+      const { x: presentX, top: beamTop, width: beamWidth, height: beamHeight } = layout.presentBeam;
+      ctx.fillStyle = readyToCommit
+        ? theme.presentReadyFill
+        : present.color === 'w'
+          ? theme.presentWhiteFill
+          : theme.presentBlackFill;
+      ctx.fillRect(presentX, beamTop, beamWidth, beamHeight);
 
-    ctx.fillStyle = readyToCommit
-      ? theme.presentReadyFill
-      : present.color === 'w'
-        ? theme.presentWhiteFill
-        : theme.presentBlackFill;
-    ctx.fillRect(presentX, beamTop, BOARD_PX + 24, beamHeight);
+      ctx.strokeStyle = readyToCommit
+        ? theme.presentReadyStroke
+        : present.color === 'w'
+          ? theme.presentWhiteStroke
+          : theme.presentBlackStroke;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 6]);
+      ctx.strokeRect(presentX, beamTop, beamWidth, beamHeight);
+      ctx.setLineDash([]);
 
-    ctx.strokeStyle = readyToCommit
-      ? theme.presentReadyStroke
-      : present.color === 'w'
-        ? theme.presentWhiteStroke
-        : theme.presentBlackStroke;
-    ctx.lineWidth = 3;
-    ctx.setLineDash([8, 6]);
-    ctx.strokeRect(presentX, beamTop, BOARD_PX + 24, beamHeight);
-    ctx.setLineDash([]);
+      ctx.fillStyle = readyToCommit ? theme.presentHeaderReadyBg : theme.presentHeaderBg;
+      ctx.strokeStyle = readyToCommit
+        ? theme.presentReadyStroke
+        : present.color === 'w'
+          ? theme.presentWhiteStroke
+          : theme.presentBlackStroke;
+      ctx.lineWidth = 2;
+      ctx.fillRect(presentX + 12, beamTop - 26, BOARD_PX, 22);
+      ctx.strokeRect(presentX + 12, beamTop - 26, BOARD_PX, 22);
+      ctx.fillStyle = readyToCommit ? theme.presentHeaderReadyText : theme.presentHeaderText;
+      ctx.font = theme.fontPresent;
+      ctx.textAlign = 'center';
+      ctx.fillText(`PRESENT T${present.t}-${present.color.toUpperCase()}`, presentX + 12 + BOARD_PX / 2, beamTop - 11);
+    }
 
-    ctx.fillStyle = readyToCommit ? theme.presentHeaderReadyBg : theme.presentHeaderBg;
-    ctx.strokeStyle = readyToCommit
-      ? theme.presentReadyStroke
-      : present.color === 'w'
-        ? theme.presentWhiteStroke
-        : theme.presentBlackStroke;
-    ctx.lineWidth = 2;
-    ctx.fillRect(presentX + 12, beamTop - 26, BOARD_PX, 22);
-    ctx.strokeRect(presentX + 12, beamTop - 26, BOARD_PX, 22);
-    ctx.fillStyle = readyToCommit ? theme.presentHeaderReadyText : theme.presentHeaderText;
-    ctx.font = theme.fontPresent;
-    ctx.textAlign = 'center';
-    ctx.fillText(`PRESENT T${present.t}-${present.color.toUpperCase()}`, presentX + 12 + BOARD_PX / 2, beamTop - 11);
-
-    // 4. Timeline Branching Pipes
+    // 4. Timeline Branching Pipes (only when both parent and child are visible in layout)
     for (const link of app.mv.branchLinks) {
-      const pBoard = app.mv.boards.get(link.parentKey);
-      const cBoard = app.mv.boards.get(link.childKey);
-      if (!pBoard || !cBoard) continue;
-      const pOrig = boardOriginWorld(pBoard.l, pBoard.col);
-      const cOrig = boardOriginWorld(cBoard.l, cBoard.col);
-      const startX = pOrig.wx + BOARD_PX / 2;
-      const startY = link.childL > link.parentL ? pOrig.wy : pOrig.wy + BOARD_PX;
-      const endX = cOrig.wx;
-      const endY = cOrig.wy + BOARD_PX / 2;
+      const pEntry = layout.posByKey.get(link.parentKey);
+      const cEntry = layout.posByKey.get(link.childKey);
+      if (!pEntry || !cEntry) continue;
+      const startX = pEntry.wx + BOARD_PX / 2;
+      const startY = link.childL > link.parentL ? pEntry.wy : pEntry.wy + BOARD_PX;
+      const endX = cEntry.wx;
+      const endY = cEntry.wy + BOARD_PX / 2;
 
       ctx.strokeStyle = link.createdBy === 'w' ? theme.branchWhite : theme.branchBlack;
       ctx.lineWidth = theme.sketchWobble ? 3 : 4;
@@ -456,10 +513,11 @@ export class MultiverseRenderer {
       }
     }
 
-    // 5. Render All 8x8 Chessboards
+    // 5. Render All Visible 8x8 Chessboards
     const humanActive = this.isHumanTurn();
-    for (const board of app.mv.boards.values()) {
-      const { wx, wy } = boardOriginWorld(board.l, board.col);
+    for (const entry of layout.entries) {
+      const board = entry.board;
+      const { wx, wy } = entry;
       const isActiveL = app.mv.isTimelineActive(board.l);
       const isFutureLocked = board.isPlayable && board.col > present.col;
       const isCurrentActorPlayable =
@@ -665,14 +723,77 @@ export class MultiverseRenderer {
       }
     }
 
+    // 5b. Same-Square Dimensional Anchor Guides & Selected Piece Fan in History / Parallel Views
+    if (app.selected && (layout.mode === 'history' || layout.mode === 'parallel') && layout.posByKey.has(app.selected.key)) {
+      const originCenter = this.squareCenterInLayout(
+        layout,
+        app.selected.key,
+        app.selected.x,
+        app.selected.y,
+        flipped
+      );
+      const guideColor = layout.mode === 'history' ? theme.branchColor : theme.parallelColor;
+      const anchorPoints = [];
+
+      for (const e of layout.entries) {
+        if (layout.mode === 'history' && e.board.l === app.selected.l) {
+          anchorPoints.push({ entry: e, center: this.squareCenterInLayout(layout, e.board.key, app.selected.x, app.selected.y, flipped) });
+        } else if (layout.mode === 'parallel' && e.board.t === app.selected.t && e.board.color === app.selected.color) {
+          anchorPoints.push({ entry: e, center: this.squareCenterInLayout(layout, e.board.key, app.selected.x, app.selected.y, flipped) });
+        }
+      }
+
+      if (anchorPoints.length > 1) {
+        ctx.save();
+        ctx.strokeStyle = guideColor;
+        ctx.globalAlpha = 0.42;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        anchorPoints.forEach((ap, i) => {
+          if (!ap.center) return;
+          if (i === 0) ctx.moveTo(ap.center.cx, ap.center.cy);
+          else ctx.lineTo(ap.center.cx, ap.center.cy);
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // Soft anchor box on matching (x, y) squares across turns/timelines
+        for (const ap of anchorPoints) {
+          if (!ap.center || ap.entry.board.key === app.selected.key) continue;
+          ctx.strokeRect(ap.center.cx - SQ_PX / 2 + 1, ap.center.cy - SQ_PX / 2 + 1, SQ_PX - 2, SQ_PX - 2);
+        }
+        ctx.restore();
+      }
+
+      // Subtle trajectory lines from selected piece to visible non-spatial targets
+      if (originCenter) {
+        for (const m of app.selected.moves) {
+          if (m.isSpatial) continue;
+          const destCenter = this.squareCenterInLayout(layout, m.to.key, m.to.x, m.to.y, flipped);
+          if (!destCenter) continue;
+          ctx.save();
+          ctx.globalAlpha = 0.44;
+          this.drawPixelArrow(
+            originCenter.cx,
+            originCenter.cy,
+            destCenter.cx,
+            destCenter.cy,
+            m.isBranch ? theme.branchColor : theme.parallelColor,
+            2.2,
+            true,
+            false
+          );
+          ctx.restore();
+        }
+      }
+    }
+
     // 6. Staged & Committed Move Arrows
     if (app.showArrows) {
       for (const arr of app.mv.moveArrows) {
-        const fb = app.mv.boards.get(arr.fromKey);
-        const tb = app.mv.boards.get(arr.toKey);
-        if (!fb || !tb) continue;
-        const p1 = squareCenterWorld(fb, arr.fromX, arr.fromY, flipped);
-        const p2 = squareCenterWorld(tb, arr.toX, arr.toY, flipped);
+        const p1 = this.squareCenterInLayout(layout, arr.fromKey, arr.fromX, arr.fromY, flipped);
+        const p2 = this.squareCenterInLayout(layout, arr.toKey, arr.toX, arr.toY, flipped);
+        if (!p1 || !p2) continue;
         const col =
           arr.kind === 'branch'
             ? arr.staged
@@ -690,25 +811,60 @@ export class MultiverseRenderer {
       }
     }
 
-    // 7. Live Hovered 4D Move Preview Bezier Arrow + Ghost Branch Board
+    // 7. Live Hovered 4D Move Ray Trajectory + Ghost Branch Board
     if (app.hoveredMove && !app.hoveredMove.isSpatial) {
-      const fb = app.mv.boards.get(app.hoveredMove.from.key);
-      const tb = app.mv.boards.get(app.hoveredMove.to.key);
-      if (fb && tb) {
-        const p1 = squareCenterWorld(fb, app.hoveredMove.from.x, app.hoveredMove.from.y, flipped);
-        const p2 = squareCenterWorld(tb, app.hoveredMove.to.x, app.hoveredMove.to.y, flipped);
-        this.drawPixelArrow(
-          p1.cx,
-          p1.cy,
-          p2.cx,
-          p2.cy,
-          app.hoveredMove.isBranch ? theme.branchColor : theme.parallelColor,
-          3.6,
-          true,
-          true
-        );
+      const p1 = this.squareCenterInLayout(
+        layout,
+        app.hoveredMove.from.key,
+        app.hoveredMove.from.x,
+        app.hoveredMove.from.y,
+        flipped
+      );
+      const p2 = this.squareCenterInLayout(
+        layout,
+        app.hoveredMove.to.key,
+        app.hoveredMove.to.x,
+        app.hoveredMove.to.y,
+        flipped
+      );
+      const rayColor = app.hoveredMove.isBranch ? theme.branchColor : theme.parallelColor;
+
+      if (p1 && p2) {
+        const visibleRayPts = (app.hoveredMove.rayPath || [])
+          .map((pt) => this.squareCenterInLayout(layout, pt.key, pt.x, pt.y, flipped))
+          .filter(Boolean);
+
+        if (visibleRayPts.length > 0) {
+          ctx.save();
+          ctx.strokeStyle = rayColor;
+          ctx.lineWidth = 3.2;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          ctx.moveTo(p1.cx, p1.cy);
+          for (const rp of visibleRayPts) {
+            ctx.lineTo(rp.cx, rp.cy);
+          }
+          ctx.lineTo(p2.cx, p2.cy);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          for (const rp of visibleRayPts) {
+            ctx.fillStyle = rayColor;
+            ctx.beginPath();
+            ctx.arc(rp.cx, rp.cy, 4.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+          }
+          ctx.restore();
+          const lastPt = visibleRayPts[visibleRayPts.length - 1];
+          this.drawPixelArrow(lastPt.cx, lastPt.cy, p2.cx, p2.cy, rayColor, 3.6, false, false);
+        } else {
+          this.drawPixelArrow(p1.cx, p1.cy, p2.cx, p2.cy, rayColor, 3.6, true, true);
+        }
       }
-      if (app.hoveredMove.isBranch) {
+      if (app.hoveredMove.isBranch && layout.mode === 'grid2d') {
         this.drawGhostBranchPreview(app.hoveredMove, theme, pulse);
       }
     }
@@ -716,19 +872,18 @@ export class MultiverseRenderer {
     // 8. Pulsing Crimson Check & Past-King Threat Lasers
     const activeThreats = app.postViolations.length > 0 ? app.postViolations : app.currentThreats;
     for (const th of activeThreats) {
-      const fb = app.mv.boards.get(th.fromKey);
-      const tb = app.mv.boards.get(th.toKey);
-      if (!fb || !tb) continue;
-      const p1 = squareCenterWorld(fb, th.fromX, th.fromY, flipped);
-      const p2 = squareCenterWorld(tb, th.toX, th.toY, flipped);
-
-      const { wx, wy } = boardOriginWorld(tb.l, tb.col);
+      const p1 = this.squareCenterInLayout(layout, th.fromKey, th.fromX, th.fromY, flipped);
+      const p2 = this.squareCenterInLayout(layout, th.toKey, th.toX, th.toY, flipped);
+      const tEntry = layout.posByKey.get(th.toKey);
+      if (!tEntry) continue;
       const { vx, vy } = logicalToVisualSquare(th.toX, th.toY, flipped);
       ctx.strokeStyle = theme.checkBoxColor;
       ctx.lineWidth = 3 + pulse * 2;
-      ctx.strokeRect(wx + vx * SQ_PX, wy + vy * SQ_PX, SQ_PX, SQ_PX);
+      ctx.strokeRect(tEntry.wx + vx * SQ_PX, tEntry.wy + vy * SQ_PX, SQ_PX, SQ_PX);
 
-      this.drawPixelArrow(p1.cx, p1.cy, p2.cx, p2.cy, theme.checkArrowColor, 3.5 + pulse, true, true);
+      if (p1 && p2) {
+        this.drawPixelArrow(p1.cx, p1.cy, p2.cx, p2.cy, theme.checkArrowColor, 3.5 + pulse, true, true);
+      }
     }
 
     ctx.restore();

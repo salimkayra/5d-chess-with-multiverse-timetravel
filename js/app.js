@@ -2,7 +2,7 @@
  * 8-Bit 5D Chess — Application Controller, Themes, Social, Multiplayer & HUD
  * ============================================================================ */
 
-import { AI_TIER_NAMES, BOARD_PX, GAME_VARIANTS, PIECE_NAMES } from './constants.js';
+import { AI_TIER_NAMES, BOARD_PX, GAME_VARIANTS, PIECE_MOVEMENT_HINTS, PIECE_NAMES } from './constants.js';
 import { AccountManager } from './accounts.js';
 import {
   forceFlipTurn,
@@ -46,6 +46,7 @@ import {
 } from './social.js';
 import { buildSprites, drawSpriteToCanvas } from './sprites.js';
 import { DEFAULT_THEME, THEME_ORDER, getTheme } from './themes.js';
+import { computeViewLayout } from './view_layouts.js';
 
 const THEME_STORAGE_KEY = '5d_chess_theme_v1';
 
@@ -53,7 +54,7 @@ const APP = {
   mode: '2p', // '2p' | 'ai' | 'mp' | 'puzzle' | 'lesson'
   variant: 'standard', // 'standard' | 'fairy' | 'branched'
   theme: DEFAULT_THEME, // '8bit' | 'realistic' | 'sketch'
-  viewMode: 'grid2d', // 'grid2d' | 'stack3d'
+  viewMode: 'grid2d', // 'grid2d' | 'history' | 'parallel' | 'stack3d'
   aiLevel: 2,
   aiColor: 'b',
   puzzleIndex: 0,
@@ -121,6 +122,15 @@ const APP = {
   camStartX: 0,
   camStartY: 0,
   pinchDist: null,
+
+  // History View & Parallel View Slice State
+  sliceView: {
+    historyTimeline: null,
+    historyShowOpponent: false,
+    parallelTurn: null,
+    parallelShowAdjacent: false,
+    parallelShowOpponent: false
+  },
 
   // 3D Timeline Stack Camera & Layer State
   stack3d: {
@@ -353,24 +363,169 @@ function renderStackTimelineTabs() {
   });
 }
 
+function renderSliceViewBar() {
+  const bar = document.getElementById('sliceViewBar');
+  if (!bar) return;
+  const isSlice = APP.viewMode === 'history' || APP.viewMode === 'parallel';
+  bar.classList.toggle('hidden', !isSlice);
+  if (!isSlice || !APP.mv) return;
+
+  const isHistory = APP.viewMode === 'history';
+  const sv = APP.sliceView;
+  const layout = computeViewLayout(APP.mv, APP.viewMode, {
+    selected: APP.selected,
+    historyTimeline: sv.historyTimeline,
+    historyShowOpponent: sv.historyShowOpponent,
+    parallelTurn: sv.parallelTurn,
+    parallelShowAdjacent: sv.parallelShowAdjacent,
+    parallelShowOpponent: sv.parallelShowOpponent
+  });
+
+  bar.className = isHistory
+    ? 'absolute top-3 left-1/2 -translate-x-1/2 z-20 retro-panel px-3 py-2 border-fuchsia-400 flex flex-wrap items-center justify-center gap-2 max-w-[95vw] pointer-events-auto'
+    : 'absolute top-3 left-1/2 -translate-x-1/2 z-20 retro-panel px-3 py-2 border-cyan-400 flex flex-wrap items-center justify-center gap-2 max-w-[95vw] pointer-events-auto';
+
+  const titleEl = document.getElementById('sliceViewTitle');
+  titleEl.textContent = isHistory ? 'HISTORY VIEW:' : 'PARALLEL VIEW:';
+  titleEl.className = isHistory
+    ? 'font-pixel text-[8px] text-fuchsia-300 shrink-0'
+    : 'font-pixel text-[8px] text-cyan-300 shrink-0';
+
+  const tabsEl = document.getElementById('sliceViewTabs');
+  tabsEl.innerHTML = '';
+
+  if (isHistory) {
+    layout.timelines.forEach((l) => {
+      const btn = document.createElement('button');
+      const active = l === layout.activeTimeline;
+      btn.className = active
+        ? 'px-2 py-0.5 rounded bg-fuchsia-700 text-white border border-fuchsia-300 text-xs font-bold'
+        : 'px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-xs';
+      btn.textContent = formatTimeline(l);
+      btn.onclick = () => {
+        sv.historyTimeline = l;
+        renderSliceViewBar();
+        if (renderer) renderer.fitEntireMultiverse(false);
+        SFX.play('select');
+      };
+      tabsEl.appendChild(btn);
+    });
+  } else {
+    layout.turns.forEach((t) => {
+      const btn = document.createElement('button');
+      const active = t === layout.activeTurn;
+      btn.className = active
+        ? 'px-2 py-0.5 rounded bg-cyan-700 text-white border border-cyan-300 text-xs font-bold'
+        : 'px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-xs';
+      btn.textContent = `T${t}`;
+      btn.onclick = () => {
+        sv.parallelTurn = t;
+        renderSliceViewBar();
+        if (renderer) renderer.fitEntireMultiverse(false);
+        SFX.play('select');
+      };
+      tabsEl.appendChild(btn);
+    });
+  }
+
+  const adjBtn = document.getElementById('btnSliceShowAdj');
+  adjBtn.classList.toggle('hidden', isHistory);
+  adjBtn.textContent = sv.parallelShowAdjacent ? '±1 TURN:ON' : '±1 TURN:OFF';
+  adjBtn.className = isHistory
+    ? 'hidden'
+    : sv.parallelShowAdjacent
+      ? 'px-2 py-0.5 rounded bg-emerald-800 hover:bg-emerald-700 border border-emerald-400 text-xs text-white font-bold'
+      : 'px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-cyan-500 text-xs text-cyan-200';
+
+  const showOpp = isHistory ? sv.historyShowOpponent : sv.parallelShowOpponent;
+  const oppBtn = document.getElementById('btnSliceShowOpp');
+  oppBtn.textContent = showOpp ? 'OPP TURNS:ON' : 'OPP TURNS:OFF';
+  oppBtn.className = showOpp
+    ? 'px-2 py-0.5 rounded bg-amber-800 hover:bg-amber-700 border border-amber-400 text-xs text-white font-bold'
+    : 'px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-500 text-xs text-slate-200';
+
+  const peerBtn = document.getElementById('btnSliceSwitchPeer');
+  peerBtn.textContent = isHistory ? 'PARALLEL [P]' : 'HISTORY [H]';
+  peerBtn.className = isHistory
+    ? 'px-2 py-0.5 rounded bg-cyan-950 hover:bg-cyan-900 border border-cyan-400 text-xs text-cyan-200'
+    : 'px-2 py-0.5 rounded bg-fuchsia-950 hover:bg-fuchsia-900 border border-fuchsia-400 text-xs text-fuchsia-200';
+
+  const noticeEl = document.getElementById('sliceViewNotice');
+  const hc = layout.hiddenMoveCounts;
+  if (hc.offSlice > 0) {
+    noticeEl.classList.remove('hidden');
+    if (isHistory && (hc.inParallel > 0 || hc.inMultiverse > 0)) {
+      noticeEl.textContent = `+${hc.offSlice} moves in Parallel/4D →`;
+      noticeEl.onclick = () => setViewMode('parallel', true);
+    } else if (!isHistory && hc.inHistory > 0) {
+      noticeEl.textContent = `+${hc.offSlice} moves in History →`;
+      noticeEl.onclick = () => setViewMode('history', true);
+    } else {
+      noticeEl.textContent = `+${hc.offSlice} off-slice moves (2D Grid →)`;
+      noticeEl.onclick = () => setViewMode('grid2d', true);
+    }
+  } else {
+    noticeEl.classList.add('hidden');
+  }
+}
+
 function setViewMode(mode, playSound = false) {
-  APP.viewMode = mode === 'stack3d' ? 'stack3d' : 'grid2d';
+  const validModes = ['grid2d', 'history', 'parallel', 'stack3d'];
+  APP.viewMode = validModes.includes(mode) ? mode : 'grid2d';
+
   const is3d = APP.viewMode === 'stack3d';
+  const isHistory = APP.viewMode === 'history';
+  const isParallel = APP.viewMode === 'parallel';
+
+  if (isHistory && APP.selected) {
+    APP.sliceView.historyTimeline = APP.selected.l;
+  } else if (isHistory && APP.mv && APP.sliceView.historyTimeline === null) {
+    const movable = APP.mv.getMovableBoards(APP.mv.activePlayer);
+    APP.sliceView.historyTimeline = movable.length > 0 ? movable[0].l : 0;
+  }
+
+  if (isParallel && APP.selected) {
+    APP.sliceView.parallelTurn = APP.selected.t;
+  } else if (isParallel && APP.mv && APP.sliceView.parallelTurn === null) {
+    APP.sliceView.parallelTurn = APP.mv.getPresentInfo().t;
+  }
+
   const btn = document.getElementById('btnViewMode');
-  const bar = document.getElementById('stackControlsBar');
+  const histBtn = document.getElementById('btnHistoryView');
+  const parBtn = document.getElementById('btnParallelView');
+  const stackBar = document.getElementById('stackControlsBar');
 
   btn.textContent = is3d ? 'VIEW:3D STACK' : 'VIEW:2D GRID';
   btn.className = is3d
     ? 'retro-btn bg-emerald-700 text-white border-emerald-300 px-2 py-1.5 text-[8px]'
-    : 'retro-btn bg-cyan-800 text-cyan-100 border-cyan-300 px-2 py-1.5 text-[8px]';
+    : APP.viewMode === 'grid2d'
+      ? 'retro-btn bg-cyan-800 text-cyan-100 border-cyan-300 px-2 py-1.5 text-[8px]'
+      : 'retro-btn bg-slate-800 text-slate-200 border-slate-500 px-2 py-1.5 text-[8px]';
+
+  histBtn.className = isHistory
+    ? 'retro-btn bg-fuchsia-700 text-white border-fuchsia-300 px-2 py-1.5 text-[8px]'
+    : 'retro-btn bg-slate-800 text-fuchsia-200 border-fuchsia-500 px-2 py-1.5 text-[8px]';
+
+  parBtn.className = isParallel
+    ? 'retro-btn bg-cyan-600 text-slate-950 border-cyan-200 px-2 py-1.5 text-[8px] font-bold'
+    : 'retro-btn bg-slate-800 text-cyan-200 border-cyan-500 px-2 py-1.5 text-[8px]';
 
   if (is3d) {
-    bar.classList.remove('hidden');
+    stackBar.classList.remove('hidden');
     renderStackTimelineTabs();
     if (renderer3d) renderer3d.resetCamera(true);
   } else {
-    bar.classList.add('hidden');
+    stackBar.classList.add('hidden');
   }
+
+  renderSliceViewBar();
+  if ((isHistory || isParallel) && renderer) {
+    renderer.fitEntireMultiverse(false);
+  } else if (APP.viewMode === 'grid2d' && renderer) {
+    renderer.focusCameraOnPresent(false, false);
+  }
+
+  updateSelectionOverlay();
   if (playSound) SFX.play('jump');
 }
 
@@ -518,6 +673,8 @@ function refreshThreatAndHUDState() {
   APP.currentThreats = getCurrentThreats(APP.mv);
   if (APP.viewMode === 'stack3d') {
     renderStackTimelineTabs();
+  } else if (APP.viewMode === 'history' || APP.viewMode === 'parallel') {
+    renderSliceViewBar();
   }
 
   const present = APP.mv.getPresentInfo();
@@ -677,11 +834,38 @@ function updateSelectionOverlay() {
   document.getElementById('selectedPieceCoords').textContent =
     `${formatTimeline(b.l)} • T${b.t}-${b.color.toUpperCase()} • ${squareName(APP.selected.x, APP.selected.y)}`;
 
-  const spatialCnt = APP.selected.moves.filter((m) => m.isSpatial).length;
-  const parallelCnt = APP.selected.moves.filter((m) => m.isParallel).length;
-  const branchCnt = APP.selected.moves.filter((m) => m.isBranch).length;
+  const ruleEl = document.getElementById('selectedPieceRule');
+  if (ruleEl) {
+    ruleEl.textContent = PIECE_MOVEMENT_HINTS[p.type] || '';
+  }
+
+  const spatialCnt = APP.selected.moves.filter((m) => m.plane === 'spatial').length;
+  const historyCnt = APP.selected.moves.filter((m) => m.plane === 'history').length;
+  const parallelCnt = APP.selected.moves.filter((m) => m.plane === 'parallel').length;
+  const multiCnt = APP.selected.moves.filter((m) => m.plane === 'multiverse').length;
   document.getElementById('selectedMoveSummary').textContent =
-    `Spatial: ${spatialCnt} | Parallel: ${parallelCnt} | Time: ${branchCnt}`;
+    multiCnt > 0
+      ? `Space: ${spatialCnt} | Hist: ${historyCnt} | Par: ${parallelCnt} | 4D: ${multiCnt}`
+      : `Space: ${spatialCnt} | History: ${historyCnt} | Parallel: ${parallelCnt}`;
+
+  const selHistBtn = document.getElementById('btnSelHistoryView');
+  const selParBtn = document.getElementById('btnSelParallelView');
+  const selGridBtn = document.getElementById('btnSelGridView');
+  if (selHistBtn && selParBtn && selGridBtn) {
+    selHistBtn.className =
+      APP.viewMode === 'history'
+        ? 'px-1.5 py-1 rounded bg-fuchsia-600 text-white border border-fuchsia-200 text-[11px] font-bold'
+        : 'px-1.5 py-1 rounded bg-fuchsia-950 hover:bg-fuchsia-900 border border-fuchsia-400 text-[11px] text-fuchsia-200 font-bold';
+    selParBtn.className =
+      APP.viewMode === 'parallel'
+        ? 'px-1.5 py-1 rounded bg-cyan-500 text-slate-950 border border-cyan-200 text-[11px] font-bold'
+        : 'px-1.5 py-1 rounded bg-cyan-950 hover:bg-cyan-900 border border-cyan-400 text-[11px] text-cyan-200 font-bold';
+    selGridBtn.className =
+      APP.viewMode === 'grid2d'
+        ? 'px-1.5 py-1 rounded bg-slate-600 text-white border border-slate-300 text-[11px] font-bold'
+        : 'px-1.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-500 text-[11px] text-slate-200';
+  }
+  renderSliceViewBar();
 
   const jumpMoves = APP.selected.moves.filter((m) => !m.isSpatial);
   jumpList.innerHTML = '';
@@ -689,7 +873,14 @@ function updateSelectionOverlay() {
     jumpWrap.classList.remove('hidden');
     jumpMoves.forEach((jm) => {
       const btn = document.createElement('button');
-      const tag = jm.isBranch ? 'BRANCH' : 'PARALLEL';
+      const tag =
+        jm.plane === 'history'
+          ? 'HIST'
+          : jm.plane === 'parallel'
+            ? 'PAR'
+            : jm.isBranch
+              ? '4D BRANCH'
+              : '4D JUMP';
       const cap = jm.captured ? `x${jm.captured}` : '';
       btn.className = jm.isBranch
         ? 'px-1.5 py-0.5 rounded text-xs bg-fuchsia-950 hover:bg-fuchsia-800 text-fuchsia-200 border border-fuchsia-500 cursor-pointer'
@@ -1245,6 +1436,8 @@ function resetMatchState() {
   stopClock();
   APP.adminSandbox.aiVsAi = false;
   APP.adminSandbox.chaosUsedThisMatch = false;
+  APP.sliceView.historyTimeline = null;
+  APP.sliceView.parallelTurn = null;
   APP.gameOver = false;
   APP.selected = null;
   APP.hoveredMove = null;
@@ -2310,9 +2503,46 @@ function bindCanvasEvents(canvas) {
 }
 
 function bindUIControls() {
-  // 2D Grid <-> 3D Timeline Stack View Switcher & Stack Bar
+  // 2D Grid <-> History View <-> Parallel View <-> 3D Timeline Stack Switchers
   document.getElementById('btnViewMode').onclick = () => {
     setViewMode(APP.viewMode === 'stack3d' ? 'grid2d' : 'stack3d', true);
+  };
+  document.getElementById('btnHistoryView').onclick = () => {
+    setViewMode(APP.viewMode === 'history' ? 'grid2d' : 'history', true);
+  };
+  document.getElementById('btnParallelView').onclick = () => {
+    setViewMode(APP.viewMode === 'parallel' ? 'grid2d' : 'parallel', true);
+  };
+  document.getElementById('btnSelHistoryView').onclick = () => {
+    setViewMode(APP.viewMode === 'history' ? 'grid2d' : 'history', true);
+  };
+  document.getElementById('btnSelParallelView').onclick = () => {
+    setViewMode(APP.viewMode === 'parallel' ? 'grid2d' : 'parallel', true);
+  };
+  document.getElementById('btnSelGridView').onclick = () => {
+    setViewMode('grid2d', true);
+  };
+  document.getElementById('btnSliceShowAdj').onclick = () => {
+    APP.sliceView.parallelShowAdjacent = !APP.sliceView.parallelShowAdjacent;
+    renderSliceViewBar();
+    if (renderer) renderer.fitEntireMultiverse(false);
+    SFX.play('select');
+  };
+  document.getElementById('btnSliceShowOpp').onclick = () => {
+    if (APP.viewMode === 'history') {
+      APP.sliceView.historyShowOpponent = !APP.sliceView.historyShowOpponent;
+    } else {
+      APP.sliceView.parallelShowOpponent = !APP.sliceView.parallelShowOpponent;
+    }
+    renderSliceViewBar();
+    if (renderer) renderer.fitEntireMultiverse(false);
+    SFX.play('select');
+  };
+  document.getElementById('btnSliceSwitchPeer').onclick = () => {
+    setViewMode(APP.viewMode === 'history' ? 'parallel' : 'history', true);
+  };
+  document.getElementById('btnSliceExitToGrid').onclick = () => {
+    setViewMode('grid2d', true);
   };
   document.getElementById('btnStackAllTimelines').onclick = function () {
     APP.stack3d.showAllTimelines = !APP.stack3d.showAllTimelines;
@@ -3175,6 +3405,16 @@ function bindUIControls() {
 
     if (e.key === 'v' || e.key === 'V') {
       setViewMode(APP.viewMode === 'stack3d' ? 'grid2d' : 'stack3d', true);
+      return;
+    }
+
+    if (e.key === 'h' || e.key === 'H') {
+      setViewMode(APP.viewMode === 'history' ? 'grid2d' : 'history', true);
+      return;
+    }
+
+    if (e.key === 'p' || e.key === 'P') {
+      setViewMode(APP.viewMode === 'parallel' ? 'grid2d' : 'parallel', true);
       return;
     }
 
