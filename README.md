@@ -40,10 +40,12 @@ Then open **[http://localhost:8000/](http://localhost:8000/)** in your browser.
 
 ## Graphic Styles, History/Parallel Views & 3D Stack View
 
-### History View (`H`) & Parallel View (`P`)
-Inspired by official 5D Chess visualization tools, switch views live from the top HUD or directly inside the Piece Inspector:
-- **History View (`HISTORY` / Press `H`):** Isolates a single timeline across turns and hides opponent half-turn clutter by default (`OPP TURNS:OFF`) so same-color turns (`T1 → T2 → T3`) sit edge-to-edge with a **Time-Axis anchor rail** and step-by-step **4D ray trajectories**.
-- **Parallel View (`PARALLEL` / Press `P`):** Vertically aligns every parallel timeline (`L+n ... L0 ... L-n`) at the same turn with a **Parallel-Axis anchor rail** and an optional **`±1 TURN`** toggle to inspect `(T, L)` Pawn/Bishop/Unicorn/Dragon diagonals cleanly.
+### 3D History View (`H`), 3D Parallel View (`P`) & Neon 4-Axis Move Rays
+Switch live between **2D Grid** and full interactive **3D** views showing **ALL multiverses and timelines simultaneously**:
+- **3D History View (`3D HISTORY` / Press `H`):** Renders every timeline side-by-side in 3D with **Time rising upward** (hiding opponent half-turn clutter by default via `OPP TURNS:OFF`) and Neon Purple time pillars + Neon Blue multiverse branch bridges.
+- **3D Parallel View (`3D PARALLEL` / Press `P`):** Stacks **all parallel timelines vertically** in 3D across **all turns left-to-right** with Neon Blue dimension pillars and Neon Purple time rails.
+- **High-Visibility Neon 4-Axis Move Colors:** Selecting any piece highlights all legal moves across all 4 axes—**Neon Green (`#39ff14`)** for Normal (Length/Width), **Neon Purple (`#d500ff`)** for Time, and **Neon Blue (`#00d4ff`)** for Multiverse (with a dual Neon Purple halo when crossing both Multiverse + Time).
+- **Kingless Boards Optional (`NO KING OPT`):** Any board without your King does **not** hold back The Present bar—you can skip it (or optionally move pieces on it if you want).
 
 ### 3D Timeline Stack View (`VIEW: 3D STACK` / Press `V`)
 Toggle between the classic **2D Multiverse Grid** and an interactive **3D Timeline Stack Render** anytime:
