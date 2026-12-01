@@ -363,6 +363,10 @@ function renderStackTimelineTabs() {
   });
 }
 
+function is3DViewMode() {
+  return APP.viewMode === 'stack3d' || APP.viewMode === 'history' || APP.viewMode === 'parallel';
+}
+
 function renderSliceViewBar() {
   const bar = document.getElementById('sliceViewBar');
   if (!bar) return;
@@ -372,21 +376,15 @@ function renderSliceViewBar() {
 
   const isHistory = APP.viewMode === 'history';
   const sv = APP.sliceView;
-  const layout = computeViewLayout(APP.mv, APP.viewMode, {
-    selected: APP.selected,
-    historyTimeline: sv.historyTimeline,
-    historyShowOpponent: sv.historyShowOpponent,
-    parallelTurn: sv.parallelTurn,
-    parallelShowAdjacent: sv.parallelShowAdjacent,
-    parallelShowOpponent: sv.parallelShowOpponent
-  });
+  const timelines = Array.from(APP.mv.timelines.keys()).sort((a, b) => b - a);
+  const turns = Array.from(new Set(Array.from(APP.mv.boards.values()).map((b) => b.t))).sort((a, b) => a - b);
 
   bar.className = isHistory
     ? 'absolute top-3 left-1/2 -translate-x-1/2 z-20 retro-panel px-3 py-2 border-fuchsia-400 flex flex-wrap items-center justify-center gap-2 max-w-[95vw] pointer-events-auto'
     : 'absolute top-3 left-1/2 -translate-x-1/2 z-20 retro-panel px-3 py-2 border-cyan-400 flex flex-wrap items-center justify-center gap-2 max-w-[95vw] pointer-events-auto';
 
   const titleEl = document.getElementById('sliceViewTitle');
-  titleEl.textContent = isHistory ? 'HISTORY VIEW:' : 'PARALLEL VIEW:';
+  titleEl.textContent = isHistory ? '3D HISTORY (ALL TIMELINES):' : '3D PARALLEL (ALL MULTIVERSES):';
   titleEl.className = isHistory
     ? 'font-pixel text-[8px] text-fuchsia-300 shrink-0'
     : 'font-pixel text-[8px] text-cyan-300 shrink-0';
@@ -395,47 +393,43 @@ function renderSliceViewBar() {
   tabsEl.innerHTML = '';
 
   if (isHistory) {
-    layout.timelines.forEach((l) => {
+    timelines.forEach((l) => {
       const btn = document.createElement('button');
-      const active = l === layout.activeTimeline;
+      const active = l === sv.historyTimeline;
       btn.className = active
         ? 'px-2 py-0.5 rounded bg-fuchsia-700 text-white border border-fuchsia-300 text-xs font-bold'
         : 'px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-xs';
       btn.textContent = formatTimeline(l);
+      btn.title = `Focus 3D camera on ${formatTimeline(l)} (all timelines stay visible)`;
       btn.onclick = () => {
         sv.historyTimeline = l;
         renderSliceViewBar();
-        if (renderer) renderer.fitEntireMultiverse(false);
+        if (renderer3d) renderer3d.focusTimeline3D(l);
         SFX.play('select');
       };
       tabsEl.appendChild(btn);
     });
   } else {
-    layout.turns.forEach((t) => {
+    turns.forEach((t) => {
       const btn = document.createElement('button');
-      const active = t === layout.activeTurn;
+      const active = t === sv.parallelTurn;
       btn.className = active
         ? 'px-2 py-0.5 rounded bg-cyan-700 text-white border border-cyan-300 text-xs font-bold'
         : 'px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-xs';
       btn.textContent = `T${t}`;
+      btn.title = `Focus 3D camera on Turn ${t} (all multiverses & turns stay visible)`;
       btn.onclick = () => {
         sv.parallelTurn = t;
         renderSliceViewBar();
-        if (renderer) renderer.fitEntireMultiverse(false);
+        if (renderer3d) renderer3d.focusTurn3D(t);
         SFX.play('select');
       };
       tabsEl.appendChild(btn);
     });
   }
 
-  const adjBtn = document.getElementById('btnSliceShowAdj');
-  adjBtn.classList.toggle('hidden', isHistory);
-  adjBtn.textContent = sv.parallelShowAdjacent ? '±1 TURN:ON' : '±1 TURN:OFF';
-  adjBtn.className = isHistory
-    ? 'hidden'
-    : sv.parallelShowAdjacent
-      ? 'px-2 py-0.5 rounded bg-emerald-800 hover:bg-emerald-700 border border-emerald-400 text-xs text-white font-bold'
-      : 'px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-cyan-500 text-xs text-cyan-200';
+  const gapEl = document.getElementById('rangeSliceGap');
+  if (gapEl) gapEl.value = String(APP.stack3d.layerSpacing || 86);
 
   const showOpp = isHistory ? sv.historyShowOpponent : sv.parallelShowOpponent;
   const oppBtn = document.getElementById('btnSliceShowOpp');
@@ -445,35 +439,17 @@ function renderSliceViewBar() {
     : 'px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-500 text-xs text-slate-200';
 
   const peerBtn = document.getElementById('btnSliceSwitchPeer');
-  peerBtn.textContent = isHistory ? 'PARALLEL [P]' : 'HISTORY [H]';
+  peerBtn.textContent = isHistory ? '3D PARALLEL [P]' : '3D HISTORY [H]';
   peerBtn.className = isHistory
     ? 'px-2 py-0.5 rounded bg-cyan-950 hover:bg-cyan-900 border border-cyan-400 text-xs text-cyan-200'
     : 'px-2 py-0.5 rounded bg-fuchsia-950 hover:bg-fuchsia-900 border border-fuchsia-400 text-xs text-fuchsia-200';
-
-  const noticeEl = document.getElementById('sliceViewNotice');
-  const hc = layout.hiddenMoveCounts;
-  if (hc.offSlice > 0) {
-    noticeEl.classList.remove('hidden');
-    if (isHistory && (hc.inParallel > 0 || hc.inMultiverse > 0)) {
-      noticeEl.textContent = `+${hc.offSlice} moves in Parallel/4D →`;
-      noticeEl.onclick = () => setViewMode('parallel', true);
-    } else if (!isHistory && hc.inHistory > 0) {
-      noticeEl.textContent = `+${hc.offSlice} moves in History →`;
-      noticeEl.onclick = () => setViewMode('history', true);
-    } else {
-      noticeEl.textContent = `+${hc.offSlice} off-slice moves (2D Grid →)`;
-      noticeEl.onclick = () => setViewMode('grid2d', true);
-    }
-  } else {
-    noticeEl.classList.add('hidden');
-  }
 }
 
 function setViewMode(mode, playSound = false) {
   const validModes = ['grid2d', 'history', 'parallel', 'stack3d'];
   APP.viewMode = validModes.includes(mode) ? mode : 'grid2d';
 
-  const is3d = APP.viewMode === 'stack3d';
+  const isStack3d = APP.viewMode === 'stack3d';
   const isHistory = APP.viewMode === 'history';
   const isParallel = APP.viewMode === 'parallel';
 
@@ -495,8 +471,8 @@ function setViewMode(mode, playSound = false) {
   const parBtn = document.getElementById('btnParallelView');
   const stackBar = document.getElementById('stackControlsBar');
 
-  btn.textContent = is3d ? 'VIEW:3D STACK' : 'VIEW:2D GRID';
-  btn.className = is3d
+  btn.textContent = isStack3d ? 'VIEW:3D STACK' : 'VIEW:2D GRID';
+  btn.className = isStack3d
     ? 'retro-btn bg-emerald-700 text-white border-emerald-300 px-2 py-1.5 text-[8px]'
     : APP.viewMode === 'grid2d'
       ? 'retro-btn bg-cyan-800 text-cyan-100 border-cyan-300 px-2 py-1.5 text-[8px]'
@@ -510,17 +486,16 @@ function setViewMode(mode, playSound = false) {
     ? 'retro-btn bg-cyan-600 text-slate-950 border-cyan-200 px-2 py-1.5 text-[8px] font-bold'
     : 'retro-btn bg-slate-800 text-cyan-200 border-cyan-500 px-2 py-1.5 text-[8px]';
 
-  if (is3d) {
+  if (isStack3d) {
     stackBar.classList.remove('hidden');
     renderStackTimelineTabs();
-    if (renderer3d) renderer3d.resetCamera(true);
   } else {
     stackBar.classList.add('hidden');
   }
 
   renderSliceViewBar();
-  if ((isHistory || isParallel) && renderer) {
-    renderer.fitEntireMultiverse(false);
+  if (is3DViewMode() && renderer3d) {
+    renderer3d.resetCamera(true);
   } else if (APP.viewMode === 'grid2d' && renderer) {
     renderer.focusCameraOnPresent(false, false);
   }
@@ -530,19 +505,19 @@ function setViewMode(mode, playSound = false) {
 }
 
 function focusActiveBoard(boardKey) {
-  if (APP.viewMode === 'stack3d' && renderer3d) {
+  if (is3DViewMode() && renderer3d) {
     renderer3d.focusBoard(boardKey);
-    renderStackTimelineTabs();
+    if (APP.viewMode === 'stack3d') renderStackTimelineTabs();
   } else if (renderer) {
     renderer.focusBoard(boardKey);
   }
 }
 
 function focusActiveViewOnPresent(immediate = false, adjustZoom = false) {
-  if (APP.viewMode === 'stack3d' && renderer3d) {
-    if (APP.mv) {
+  if (is3DViewMode() && renderer3d) {
+    if (APP.mv && APP.viewMode === 'stack3d') {
       const present = APP.mv.getPresentInfo();
-      const playable = APP.mv.getPlayableBoards(APP.mv.activePlayer).filter((b) => b.col === present.col);
+      const playable = APP.mv.getMovableBoards(APP.mv.activePlayer).filter((b) => b.col === present.col);
       if (playable.length > 0 && !APP.stack3d.showAllTimelines) {
         APP.stack3d.focusedTimeline = playable[0].l;
         renderStackTimelineTabs();
@@ -555,7 +530,7 @@ function focusActiveViewOnPresent(immediate = false, adjustZoom = false) {
 }
 
 function fitActiveView(immediate = false) {
-  if (APP.viewMode === 'stack3d' && renderer3d) {
+  if (is3DViewMode() && renderer3d) {
     renderer3d.resetCamera(false);
   } else if (renderer) {
     renderer.fitEntireMultiverse(immediate);
@@ -680,6 +655,7 @@ function refreshThreatAndHUDState() {
   const present = APP.mv.getPresentInfo();
   const { minActiveL, maxActiveL } = APP.mv.getActiveBounds();
   const remainingPlayable = APP.mv.getMovableBoards(APP.mv.activePlayer).length;
+  const kinglessOptCount = APP.mv.getKinglessMovableBoards(APP.mv.activePlayer).length;
   const futureLockedCount = APP.mv.getFutureLockedBoards(APP.mv.activePlayer).length;
   const isWhite = APP.mv.activePlayer === 'w';
 
@@ -705,10 +681,10 @@ function refreshThreatAndHUDState() {
   document.getElementById('hudVariantBadge').textContent = varInfo.shortLabel;
   document.getElementById('hudBoundsText').textContent =
     `ACTIVE: [${formatTimeline(minActiveL)}..${formatTimeline(maxActiveL)}]`;
-  document.getElementById('hudPlayableCount').textContent =
-    futureLockedCount > 0
-      ? `PLAYABLE: ${remainingPlayable} (${futureLockedCount} FUTURE)`
-      : `PLAYABLE: ${remainingPlayable}`;
+  const hudParts = [`PLAYABLE: ${remainingPlayable}`];
+  if (kinglessOptCount > 0) hudParts.push(`${kinglessOptCount} NO-KING OPT`);
+  if (futureLockedCount > 0) hudParts.push(`${futureLockedCount} FUTURE`);
+  document.getElementById('hudPlayableCount').textContent = hudParts.join(' • ');
 
   const bannerBox = document.getElementById('turnBannerBox');
   const swatch = document.getElementById('turnSwatch');
@@ -873,18 +849,12 @@ function updateSelectionOverlay() {
     jumpWrap.classList.remove('hidden');
     jumpMoves.forEach((jm) => {
       const btn = document.createElement('button');
-      const tag =
-        jm.plane === 'history'
-          ? 'HIST'
-          : jm.plane === 'parallel'
-            ? 'PAR'
-            : jm.isBranch
-              ? '4D BRANCH'
-              : '4D JUMP';
+      const isTimeOnly = jm.plane === 'history';
+      const tag = isTimeOnly ? 'TIME' : jm.plane === 'parallel' ? 'MULTIVERSE' : 'MULTI+TIME';
       const cap = jm.captured ? `x${jm.captured}` : '';
-      btn.className = jm.isBranch
-        ? 'px-1.5 py-0.5 rounded text-xs bg-fuchsia-950 hover:bg-fuchsia-800 text-fuchsia-200 border border-fuchsia-500 cursor-pointer'
-        : 'px-1.5 py-0.5 rounded text-xs bg-cyan-950 hover:bg-cyan-800 text-cyan-200 border border-cyan-500 cursor-pointer';
+      btn.className = isTimeOnly
+        ? 'px-1.5 py-0.5 rounded text-xs bg-fuchsia-950 hover:bg-fuchsia-800 text-fuchsia-200 border border-fuchsia-400 cursor-pointer font-bold'
+        : 'px-1.5 py-0.5 rounded text-xs bg-sky-950 hover:bg-sky-800 text-cyan-200 border border-cyan-400 cursor-pointer font-bold';
       btn.textContent = `${formatTimeline(jm.to.l)} T${jm.to.t}-${jm.to.color.toUpperCase()} ${squareName(jm.to.x, jm.to.y)}${cap} [${tag}]`;
       btn.onmouseenter = () => {
         APP.hoveredMove = jm;
@@ -1065,8 +1035,11 @@ function executeStagedMove(move) {
     return;
   }
 
-  const remainingPlayable = APP.mv.getMovableBoards(APP.mv.activePlayer).length;
-  if (APP.autoSubmit && canSubmitCurrentTurn() && remainingPlayable === 0) {
+  const remainingRequired = APP.mv.getRequiredMovableBoards(APP.mv.activePlayer).length;
+  const remainingWithKing = APP.mv
+    .getMovableBoards(APP.mv.activePlayer)
+    .filter((b) => !APP.mv.isBoardOptionalNoKing(b, APP.mv.activePlayer)).length;
+  if (APP.autoSubmit && canSubmitCurrentTurn() && remainingRequired === 0 && remainingWithKing === 0) {
     APP.autoSubmitScheduled = true;
     refreshThreatAndHUDState();
     scheduleTimer(() => {
@@ -1484,7 +1457,7 @@ function start2PMatch(playSound = true, options = {}) {
 
   updateSelectionOverlay();
   refreshThreatAndHUDState();
-  if (APP.viewMode === 'stack3d' && renderer3d) renderer3d.resetCamera(true);
+  if (is3DViewMode() && renderer3d) renderer3d.resetCamera(true);
   else if (variant === 'branched') renderer.fitEntireMultiverse(true);
   else renderer.setCameraImmediate(BOARD_PX / 2, 0, 1.28);
   if (playSound) SFX.play('submit');
@@ -1513,7 +1486,7 @@ function startAIMatch(aiLevel = 2) {
 
   updateSelectionOverlay();
   refreshThreatAndHUDState();
-  if (APP.viewMode === 'stack3d' && renderer3d) renderer3d.resetCamera(true);
+  if (is3DViewMode() && renderer3d) renderer3d.resetCamera(true);
   else if (APP.variant === 'branched') renderer.fitEntireMultiverse(true);
   else renderer.setCameraImmediate(BOARD_PX / 2, 0, 1.28);
   SFX.play('submit');
@@ -2327,7 +2300,7 @@ function runAdminAiVsAiStep() {
  * ============================================================================ */
 
 function findSquareInActiveView(clientX, clientY) {
-  if (APP.viewMode === 'stack3d' && renderer3d) {
+  if (is3DViewMode() && renderer3d) {
     return renderer3d.findSquareAtScreenPos(clientX, clientY);
   }
   return renderer.findSquareAtScreenPos(clientX, clientY);
@@ -2335,11 +2308,11 @@ function findSquareInActiveView(clientX, clientY) {
 
 function bindCanvasEvents(canvas) {
   canvas.addEventListener('contextmenu', (e) => {
-    if (APP.viewMode === 'stack3d') e.preventDefault();
+    if (is3DViewMode()) e.preventDefault();
   });
 
   canvas.addEventListener('mousedown', (e) => {
-    if (e.button !== 0 && !(APP.viewMode === 'stack3d' && (e.button === 1 || e.button === 2))) return;
+    if (e.button !== 0 && !(is3DViewMode() && (e.button === 1 || e.button === 2))) return;
     APP.isDragging = true;
     APP.dragMoved = false;
     APP.dragStartX = e.clientX;
@@ -2347,7 +2320,7 @@ function bindCanvasEvents(canvas) {
     APP.camStartX = APP.camX;
     APP.camStartY = APP.camY;
 
-    if (APP.viewMode === 'stack3d') {
+    if (is3DViewMode()) {
       const s = APP.stack3d;
       s.dragMode = e.shiftKey || e.button === 2 || e.button === 1 ? 'pan' : 'orbit';
       s.dragStartYaw = s.yaw;
@@ -2363,11 +2336,11 @@ function bindCanvasEvents(canvas) {
       const dy = e.clientY - APP.dragStartY;
       if (Math.hypot(dx, dy) > 5) APP.dragMoved = true;
 
-      if (APP.viewMode === 'stack3d') {
+      if (is3DViewMode()) {
         const s = APP.stack3d;
         if (s.dragMode === 'pan') {
-          s.camTargetX = s.targetX = s.dragStartTargetX - dx * 0.65;
-          s.camTargetZ = s.targetZ = s.dragStartTargetZ + dy * 0.65;
+          s.camTargetX = s.targetX = s.dragStartTargetX - dx * 0.85;
+          s.camTargetZ = s.targetZ = s.dragStartTargetZ + dy * 0.85;
         } else {
           s.yaw = s.targetYaw = s.dragStartYaw - dx * 0.0085;
           s.pitch = s.targetPitch = Math.max(0.18, Math.min(1.42, s.dragStartPitch + dy * 0.0075));
@@ -2409,10 +2382,10 @@ function bindCanvasEvents(canvas) {
     'wheel',
     (e) => {
       e.preventDefault();
-      if (APP.viewMode === 'stack3d') {
+      if (is3DViewMode()) {
         const s = APP.stack3d;
         const factor = e.deltaY < 0 ? 0.9 : 1.11;
-        s.distance = s.targetDistance = Math.max(240, Math.min(1550, s.distance * factor));
+        s.distance = s.targetDistance = Math.max(240, Math.min(2650, s.distance * factor));
         return;
       }
       const rect = canvas.getBoundingClientRect();
@@ -2438,7 +2411,7 @@ function bindCanvasEvents(canvas) {
         APP.dragStartY = e.touches[0].clientY;
         APP.camStartX = APP.camX;
         APP.camStartY = APP.camY;
-        if (APP.viewMode === 'stack3d') {
+        if (is3DViewMode()) {
           APP.stack3d.dragMode = 'orbit';
           APP.stack3d.dragStartYaw = APP.stack3d.yaw;
           APP.stack3d.dragStartPitch = APP.stack3d.pitch;
@@ -2461,7 +2434,7 @@ function bindCanvasEvents(canvas) {
         const dx = e.touches[0].clientX - APP.dragStartX;
         const dy = e.touches[0].clientY - APP.dragStartY;
         if (Math.hypot(dx, dy) > 7) APP.dragMoved = true;
-        if (APP.viewMode === 'stack3d') {
+        if (is3DViewMode()) {
           const s = APP.stack3d;
           s.yaw = s.targetYaw = s.dragStartYaw - dx * 0.0085;
           s.pitch = s.targetPitch = Math.max(0.18, Math.min(1.42, s.dragStartPitch + dy * 0.0075));
@@ -2475,9 +2448,9 @@ function bindCanvasEvents(canvas) {
           e.touches[0].clientY - e.touches[1].clientY
         );
         const ratio = newDist / APP.pinchDist;
-        if (APP.viewMode === 'stack3d') {
+        if (is3DViewMode()) {
           const s = APP.stack3d;
-          s.distance = s.targetDistance = Math.max(240, Math.min(1550, s.distance / ratio));
+          s.distance = s.targetDistance = Math.max(240, Math.min(2650, s.distance / ratio));
         } else {
           APP.zoom = APP.targetZoom = Math.max(0.32, Math.min(2.4, APP.zoom * ratio));
         }
@@ -2522,10 +2495,13 @@ function bindUIControls() {
   document.getElementById('btnSelGridView').onclick = () => {
     setViewMode('grid2d', true);
   };
-  document.getElementById('btnSliceShowAdj').onclick = () => {
-    APP.sliceView.parallelShowAdjacent = !APP.sliceView.parallelShowAdjacent;
-    renderSliceViewBar();
-    if (renderer) renderer.fitEntireMultiverse(false);
+  document.getElementById('rangeSliceGap').oninput = function () {
+    APP.stack3d.layerSpacing = Number(this.value) || 86;
+    const stackSlider = document.getElementById('rangeStackSpacing');
+    if (stackSlider) stackSlider.value = String(APP.stack3d.layerSpacing);
+  };
+  document.getElementById('btnSliceReset3D').onclick = () => {
+    if (renderer3d) renderer3d.resetCamera(true);
     SFX.play('select');
   };
   document.getElementById('btnSliceShowOpp').onclick = () => {
@@ -2535,7 +2511,7 @@ function bindUIControls() {
       APP.sliceView.parallelShowOpponent = !APP.sliceView.parallelShowOpponent;
     }
     renderSliceViewBar();
-    if (renderer) renderer.fitEntireMultiverse(false);
+    if (renderer3d) renderer3d.resetCamera(true);
     SFX.play('select');
   };
   document.getElementById('btnSliceSwitchPeer').onclick = () => {
@@ -3323,15 +3299,15 @@ function bindUIControls() {
 
   // Camera & Piece Inspector Buttons
   document.getElementById('btnZoomIn').onclick = () => {
-    if (APP.viewMode === 'stack3d') {
+    if (is3DViewMode()) {
       APP.stack3d.targetDistance = Math.max(240, APP.stack3d.targetDistance * 0.82);
     } else {
       APP.targetZoom = Math.min(2.4, APP.targetZoom * 1.22);
     }
   };
   document.getElementById('btnZoomOut').onclick = () => {
-    if (APP.viewMode === 'stack3d') {
-      APP.stack3d.targetDistance = Math.min(1550, APP.stack3d.targetDistance * 1.22);
+    if (is3DViewMode()) {
+      APP.stack3d.targetDistance = Math.min(2650, APP.stack3d.targetDistance * 1.22);
     } else {
       APP.targetZoom = Math.max(0.32, APP.targetZoom / 1.22);
     }
@@ -3425,7 +3401,7 @@ function bindUIControls() {
       return;
     }
 
-    if (APP.viewMode === 'stack3d') {
+    if (is3DViewMode()) {
       if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
         APP.stack3d.targetYaw -= 0.14;
       } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
@@ -3563,7 +3539,7 @@ async function boot() {
   start2PMatch(false);
 
   function renderLoop(timestamp) {
-    if (APP.viewMode === 'stack3d') {
+    if (is3DViewMode()) {
       renderer3d.render(timestamp);
     } else {
       renderer.renderFrame(timestamp);

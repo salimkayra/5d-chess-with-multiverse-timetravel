@@ -347,7 +347,7 @@ export const TUTORIAL_PAGES = [
         <div><strong class="text-amber-300">WHITE TIMELINES (+L):</strong> Branch ABOVE L0 (<code>L+1, L+2...</code>). Playable White boards glow warm ivory/gold.</div>
         <div><strong class="text-cyan-300">BLACK TIMELINES (-L):</strong> Branch BELOW L0 (<code>L-1, L-2...</code>). Playable Black boards glow neon cyan/purple.</div>
       </div>
-      <p><strong class="text-fuchsia-300">HISTORY VIEW [H] &amp; PARALLEL VIEW [P]:</strong> Use <strong>HISTORY</strong> to isolate one timeline across turns (hiding opponent clutter so time moves line up!) and <strong>PARALLEL</strong> to align parallel timelines at the same turn (with optional <code>±1 TURN</code> neighbors)!</p>
+      <p><strong class="text-fuchsia-300">3D HISTORY [H] &amp; 3D PARALLEL [P]:</strong> Both render <strong>ALL multiverses &amp; timelines in full 3D</strong>! See every piece's moves across all 4 axes: <strong class="text-green-400">Neon Green</strong> = Normal (X/Y), <strong class="text-fuchsia-400">Neon Purple</strong> = Time (T), and <strong class="text-cyan-400">Neon Blue</strong> = Multiverse (L).</p>
       <p><strong class="text-emerald-300">GRAPHIC STYLES:</strong> Switch anytime between <strong>8-BIT</strong> (pixel arcade), <strong>REALISTIC</strong> (Staunton mahogany &amp; marble), and <strong>SKETCH</strong> (hand-drawn ink on parchment) right from the top bar!</p>
     </div>
   `,
@@ -370,6 +370,7 @@ export const TUTORIAL_PAGES = [
       <div class="bg-slate-900/90 p-3 rounded border border-slate-700 space-y-2 text-sm sm:text-base">
         <p><strong class="text-emerald-300">THE PRESENT BEAM:</strong> Highlights the earliest half-turn among all <strong>ACTIVE</strong> timelines. You must make moves until The Present shifts to your opponent's color.</p>
         <p><strong class="text-cyan-300">FUTURE LOCK (🔒 FUTURE):</strong> You cannot move pieces from boards ahead of The Present bar—play at The Present until the bar catches up and unlocks those future boards!</p>
+        <p><strong class="text-emerald-300">NO KING = OPTIONAL:</strong> If your King leaves a board (or a board has no King), you do <strong>not</strong> have to move on that board—it won't hold back The Present!</p>
         <p><strong class="text-fuchsia-300">BRANCHING HISTORY:</strong> Landing on a historical board spawns a new parallel timeline without overwriting the past. Hovering a branch target previews the ghost board!</p>
         <p><strong class="text-amber-300">+1 ACTIVE RULE:</strong> Active timelines are bounded by <code>[-min(B, W+1), +min(W, B+1)]</code>. Extra timelines beyond +1 become <strong>INACTIVE</strong> (optional to move on) so neither player can stall forever!</p>
       </div>
