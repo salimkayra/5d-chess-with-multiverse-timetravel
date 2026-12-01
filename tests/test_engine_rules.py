@@ -826,3 +826,96 @@ def test_5d_movement_refinements_and_history_parallel_views() -> None:
         assert.ok(histWithSel.hiddenMoveCounts.inParallel >= 1);
         """
     )
+
+
+def test_kingless_boards_optional_and_3d_history_parallel_neon_axes() -> None:
+    _run_node(
+        """
+        import assert from 'node:assert/strict';
+        import { getMoveAxisStyle } from './js/constants.js';
+        import {
+          Board,
+          Multiverse,
+          emptyGrid,
+          putPiece,
+          boardHasKing,
+          generatePieceMovesFromBoard,
+          applyMoveToMultiverse
+        } from './js/engine.js';
+        import { PUZZLES } from './js/scenarios.js';
+        import {
+          computeCameraBasis,
+          computeHistoryLayout3D,
+          computeParallelLayout3D,
+          projectPoint3D,
+          squareCenter3D,
+          pickSquareInStack3D
+        } from './js/renderer3d.js';
+
+        // 1. Bright neon 4-axis move palette (Normal = Green, Time = Purple, Multiverse = Blue)
+        assert.equal(getMoveAxisStyle({ plane: 'spatial' }, '8bit').core, '#39ff14');
+        assert.equal(getMoveAxisStyle({ plane: 'history' }, '8bit').core, '#d500ff');
+        assert.equal(getMoveAxisStyle({ plane: 'parallel' }, '8bit').core, '#00d4ff');
+        const dual4d = getMoveAxisStyle({ plane: 'multiverse' }, '8bit');
+        assert.equal(dual4d.core, '#00d4ff');
+        assert.equal(dual4d.dualColor, '#d500ff');
+
+        // 2. Boards with NO King for the moving side are optional and do not hold back The Present
+        const mv = new Multiverse();
+        mv.minBlackL = -1;
+        const g0 = emptyGrid();
+        putPiece(g0, 'e1', 'w', 'K', true);
+        putPiece(g0, 'e8', 'b', 'K', true);
+        putPiece(g0, 'a2', 'w', 'P', false);
+        const b0 = new Board(0, 2, 'w', g0, true);
+        mv.addBoard(b0);
+
+        const gm1 = emptyGrid();
+        putPiece(gm1, 'd4', 'w', 'R', true); // No Kings on L-1 at all!
+        const bm1 = new Board(-1, 2, 'w', gm1, true);
+        mv.addBoard(bm1);
+
+        assert.equal(boardHasKing(b0, 'w'), true);
+        assert.equal(boardHasKing(bm1, 'w'), false);
+        assert.equal(mv.isBoardOptionalNoKing(bm1, 'w'), true);
+        assert.equal(mv.getRequiredMovableBoards('w').length, 1);
+        assert.equal(mv.getKinglessMovableBoards('w').length, 1);
+        // Optional board is still playable if chosen
+        assert.ok(generatePieceMovesFromBoard(mv, bm1, 3, 4).length > 0);
+
+        // Moving ONLY on King-bearing L0 shifts The Present without touching kingless L-1!
+        const pMove = generatePieceMovesFromBoard(mv, b0, 0, 6).find((m) => m.isSpatial);
+        assert.equal(applyMoveToMultiverse(mv, pMove, false), true);
+        assert.equal(mv.hasPresentShifted(), true);
+        assert.equal(mv.getRequiredMovableBoards('w').length, 0);
+
+        // 3. 3D History View renders ALL multiverses & timelines along X with Time rising along Z
+        const mv4 = PUZZLES[3].build();
+        const hist3d = computeHistoryLayout3D(mv4, { sliceColor: 'w', showOpponentTurns: false, layerSpacing: 86 });
+        assert.deepEqual([...new Set(hist3d.map((e) => e.l))].sort((a, b) => a - b), [-1, 0, 1]);
+        const hL0T1 = hist3d.find((e) => e.board.key === '0,1,w');
+        const hL0T2 = hist3d.find((e) => e.board.key === '0,2,w');
+        assert.ok(hL0T1 && hL0T2 && hL0T2.z > hL0T1.z && hL0T1.centerX === hL0T2.centerX);
+
+        // 4. 3D Parallel View renders ALL multiverses stacked vertically along Z across ALL turns along X
+        const par3d = computeParallelLayout3D(mv4, { sliceColor: 'w', showOpponentTurns: false, layerSpacing: 88 });
+        assert.deepEqual([...new Set(par3d.map((e) => e.l))].sort((a, b) => a - b), [-1, 0, 1]);
+        const pL0 = par3d.find((e) => e.board.key === '0,2,w');
+        const pLp1 = par3d.find((e) => e.board.key === '1,2,w');
+        assert.ok(pL0 && pLp1 && pLp1.z > pL0.z && pL0.centerX === pLp1.centerX);
+
+        // 5. Exact 3D ray-plane picking works on both 3D History & 3D Parallel layouts
+        const W = 1280;
+        const H = 720;
+        const focal = Math.min(W, H) * 1.05;
+        const cam = { yaw: -0.38, pitch: 0.48, distance: 1050, targetX: 0, targetY: 0, targetZ: 90 };
+        const basis = computeCameraBasis(cam);
+        for (const [layout, targetEntry] of [[hist3d, hL0T2], [par3d, pLp1]]) {
+          const pt = squareCenter3D(targetEntry, 5, 1, false);
+          const screen = projectPoint3D(pt, basis, W, H, focal);
+          assert.ok(screen);
+          const hit = pickSquareInStack3D(screen.sx, screen.sy, W, H, cam, layout, false);
+          assert.ok(hit && hit.board.key === targetEntry.board.key && hit.x === 5 && hit.y === 1);
+        }
+        """
+    )
