@@ -24,6 +24,38 @@ export const PIECE_MOVEMENT_HINTS = {
   D: 'All 4 axes equally (quadragonal): File + Rank + Time + Timeline at once.'
 };
 
+// High-visibility Neon Axis Colors (Normal = Green, Time = Purple, Multiverse = Blue)
+export const AXIS_MOVE_COLORS = {
+  dark: {
+    normal: { core: '#39ff14', glow: '#86efac', fill: 'rgba(57, 255, 20, 0.36)', label: 'NORMAL' },
+    time: { core: '#d500ff', glow: '#f0abfc', fill: 'rgba(213, 0, 255, 0.38)', label: 'TIME' },
+    multiverse: { core: '#00d4ff', glow: '#7dd3fc', fill: 'rgba(0, 212, 255, 0.38)', label: 'MULTIVERSE' }
+  },
+  light: {
+    normal: { core: '#16a34a', glow: '#4ade80', fill: 'rgba(22, 163, 74, 0.34)', label: 'NORMAL' },
+    time: { core: '#a21caf', glow: '#e879f9', fill: 'rgba(162, 28, 175, 0.34)', label: 'TIME' },
+    multiverse: { core: '#0284c7', glow: '#38bdf8', fill: 'rgba(2, 132, 199, 0.34)', label: 'MULTIVERSE' }
+  }
+};
+
+export function getMoveAxisStyle(move, themeId = '8bit') {
+  const palette = themeId === 'sketch' ? AXIS_MOVE_COLORS.light : AXIS_MOVE_COLORS.dark;
+  const plane = move?.plane || (move?.isSpatial ? 'spatial' : move?.delta?.dl ? 'parallel' : 'history');
+  if (plane === 'spatial') {
+    return { ...palette.normal, kind: 'normal', dualColor: null };
+  }
+  if (plane === 'history') {
+    return { ...palette.time, kind: 'time', dualColor: null };
+  }
+  // Any cross-timeline move (pure parallel OR 4D multiverse+time) uses bright neon blue,
+  // with neon purple dual accent when it also shifts across time (dt !== 0)
+  return {
+    ...palette.multiverse,
+    kind: plane === 'multiverse' ? 'multiverse-time' : 'multiverse',
+    dualColor: plane === 'multiverse' ? palette.time.core : null
+  };
+}
+
 export const PIECE_VALUES = {
   P: 100,
   N: 320,

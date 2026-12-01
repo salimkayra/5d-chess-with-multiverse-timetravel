@@ -26,6 +26,19 @@ export function putPiece(grid, sq, color, type, hasMoved = true) {
   grid[y][x] = { type, color, hasMoved };
 }
 
+export function boardHasKing(board, color = null) {
+  if (!board || !board.grid) return false;
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      const cell = board.grid[y][x];
+      if (cell && cell.type === 'K' && (!color || cell.color === color)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function createStandardGrid() {
   const g = emptyGrid();
   const back = ['R', 'N', 'B', 'Q', 'K', 'B', 'N', 'R'];
@@ -216,18 +229,32 @@ export class Multiverse {
     return l >= minActiveL && l <= maxActiveL;
   }
 
-  // Minimum halfTurn across the playable tip boards of all ACTIVE timelines
+  // Minimum halfTurn across playable ACTIVE tips that still have a King for their turn color
+  // (boards with no King for the moving side are optional and do not hold back The Present!)
   getPresentInfo() {
     const { minActiveL, maxActiveL } = this.getActiveBounds();
-    let minCol = Infinity;
+    let minRequiredCol = Infinity;
+    let minPlayableCol = Infinity;
     let fallbackMinCol = Infinity;
     for (const [l, chain] of this.timelines.entries()) {
       if (l < minActiveL || l > maxActiveL || chain.length === 0) continue;
       const tip = chain[chain.length - 1];
       if (tip.col < fallbackMinCol) fallbackMinCol = tip.col;
-      if (tip.isPlayable && tip.col < minCol) minCol = tip.col;
+      if (tip.isPlayable) {
+        if (tip.col < minPlayableCol) minPlayableCol = tip.col;
+        if (boardHasKing(tip, tip.color) && tip.col < minRequiredCol) {
+          minRequiredCol = tip.col;
+        }
+      }
     }
-    if (minCol === Infinity) minCol = fallbackMinCol === Infinity ? 0 : fallbackMinCol;
+    const minCol =
+      minRequiredCol !== Infinity
+        ? minRequiredCol
+        : minPlayableCol !== Infinity
+          ? minPlayableCol
+          : fallbackMinCol !== Infinity
+            ? fallbackMinCol
+            : 0;
     return {
       col: minCol,
       color: minCol % 2 === 0 ? 'w' : 'b',
@@ -261,9 +288,37 @@ export class Multiverse {
     return !this.isBoardInFuture(board);
   }
 
+  // A board is OPTIONAL if the moving side has no King on it (you don't have to move there!)
+  isBoardOptionalNoKing(board, color = null) {
+    if (!board || !board.isPlayable) return false;
+    const checkColor = color || board.color;
+    return !boardHasKing(board, checkColor);
+  }
+
   getMovableBoards(color = this.activePlayer) {
     const presentCol = this.getPresentInfo().col;
     return this.getPlayableBoards(color).filter((tip) => tip.col <= presentCol);
+  }
+
+  getRequiredMovableBoards(color = this.activePlayer) {
+    const activeMovable = this.getMovableBoards(color).filter((tip) => this.isTimelineActive(tip.l));
+    const withKing = activeMovable.filter((tip) => boardHasKing(tip, color));
+    if (withKing.length > 0) return withKing;
+    if (this.hasPresentShifted()) return [];
+    let anyActiveKing = false;
+    for (const [l, chain] of this.timelines.entries()) {
+      if (!this.isTimelineActive(l) || chain.length === 0) continue;
+      const tip = chain[chain.length - 1];
+      if (tip.isPlayable && boardHasKing(tip, color)) {
+        anyActiveKing = true;
+        break;
+      }
+    }
+    return anyActiveKing ? [] : activeMovable;
+  }
+
+  getKinglessMovableBoards(color = this.activePlayer) {
+    return this.getMovableBoards(color).filter((tip) => !boardHasKing(tip, color));
   }
 
   getFutureLockedBoards(color = this.activePlayer) {
@@ -865,8 +920,11 @@ export function hasAnyLegalMoveset(mv, nodeBudget = 3200) {
     const playable = curMv.getMovableBoards(curMv.activePlayer);
     if (playable.length === 0) return false;
 
+    const requiredAtPresent = curMv
+      .getRequiredMovableBoards(curMv.activePlayer)
+      .filter((b) => b.col === present.col);
     const presentBoards = playable.filter((b) => b.col === present.col);
-    const targetBoard = presentBoards[0] || playable[0];
+    const targetBoard = requiredAtPresent[0] || presentBoards[0] || playable[0];
 
     const boardMoves = [];
     for (let y = 0; y < 8; y++) {
