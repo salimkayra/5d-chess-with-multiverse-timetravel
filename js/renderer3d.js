@@ -5,7 +5,8 @@
  * smooth orbit/pan/zoom, and exact ray-plane click/hover square picking.
  * ============================================================================ */
 
-import { formatTimeline, halfTurnOf, nextSlot } from './engine.js';
+import { getMoveAxisStyle } from './constants.js';
+import { boardHasKing, formatTimeline } from './engine.js';
 import { getSprite } from './sprites.js';
 import { getTheme } from './themes.js';
 
@@ -13,14 +14,14 @@ export const STACK_TILE = 34;
 export const STACK_BOARD_SIZE = STACK_TILE * 8; // 272 world units
 export const STACK_HALF = STACK_BOARD_SIZE / 2; // 136 world units
 export const STACK_SLAB_DEPTH = 11;             // Extruded 3D slab thickness
-export const STACK_TIMELINE_STRIDE = 370;       // Horizontal separation in "All Stacks" 3D mode
+export const STACK_TIMELINE_STRIDE = 370;       // Horizontal separation between 3D columns
 
 // Right-handed 3D camera basis:
-// +X = files a->h, +Y = ranks 1->8 (away from White), +Z = chronological stack height UP
+// +X = files a->h, +Y = ranks 1->8 (away from White), +Z = vertical stack height UP
 export function computeCameraBasis(cam) {
   const yaw = cam.yaw;
   const pitch = Math.max(0.18, Math.min(1.42, cam.pitch));
-  const dist = Math.max(220, Math.min(1650, cam.distance));
+  const dist = Math.max(220, Math.min(2800, cam.distance));
   const cosP = Math.cos(pitch);
   const sinP = Math.sin(pitch);
   const cosY = Math.cos(yaw);
@@ -104,12 +105,106 @@ export function computeStackLayout(mv, focusedTimeline = 0, showAllTimelines = f
   return entries;
 }
 
+// 3D History View: ALL multiverses & timelines side-by-side along X, Time rising UP along Z!
+export function computeHistoryLayout3D(mv, opts = {}) {
+  if (!mv) return [];
+  const layerSpacing = Number(opts.layerSpacing) || 86;
+  const showOpp = Boolean(opts.showOpponentTurns);
+  const sliceColor = opts.sliceColor || mv.activePlayer || 'w';
+  const timelineKeys = Array.from(mv.timelines.keys()).sort((a, b) => a - b);
+  if (timelineKeys.length === 0) return [];
+
+  // Build unified chronological Z index across all timelines so equal turns sit at the exact same Z height
+  const visibleBoardsByL = new Map();
+  const colSet = new Set();
+
+  for (const l of timelineKeys) {
+    const chain = mv.timelines.get(l) || [];
+    let filtered = showOpp ? [...chain] : chain.filter((b) => b.color === sliceColor);
+    if (filtered.length === 0) filtered = [...chain];
+    filtered.sort((a, b) => a.col - b.col);
+    visibleBoardsByL.set(l, filtered);
+    for (const b of filtered) colSet.add(b.col);
+  }
+
+  const sortedCols = Array.from(colSet).sort((a, b) => a - b);
+  const zIndexByCol = new Map(sortedCols.map((c, idx) => [c, idx]));
+  const midX = (timelineKeys.length - 1) / 2;
+
+  const entries = [];
+  timelineKeys.forEach((l, tIdx) => {
+    const list = visibleBoardsByL.get(l) || [];
+    const centerX = (tIdx - midX) * STACK_TIMELINE_STRIDE;
+    list.forEach((board, idx) => {
+      const zIdx = zIndexByCol.get(board.col) ?? idx;
+      entries.push({
+        board,
+        l,
+        indexInChain: idx,
+        columnKey: `L${l}`,
+        centerX,
+        centerY: 0,
+        z: zIdx * layerSpacing,
+        viewKind: 'history'
+      });
+    });
+  });
+
+  return entries;
+}
+
+// 3D Parallel View: ALL parallel multiverses & timelines stacked vertically along Z, ALL turns along X!
+export function computeParallelLayout3D(mv, opts = {}) {
+  if (!mv) return [];
+  const layerSpacing = Number(opts.layerSpacing) || 88;
+  const showOpp = Boolean(opts.showOpponentTurns);
+  const sliceColor = opts.sliceColor || mv.activePlayer || 'w';
+  const timelineKeys = Array.from(mv.timelines.keys()).sort((a, b) => a - b);
+  if (timelineKeys.length === 0) return [];
+
+  let matching = [];
+  for (const l of timelineKeys) {
+    const chain = mv.timelines.get(l) || [];
+    for (const b of chain) {
+      if (showOpp || b.color === sliceColor) matching.push(b);
+    }
+  }
+  if (matching.length === 0) {
+    for (const l of timelineKeys) {
+      matching.push(...(mv.timelines.get(l) || []));
+    }
+  }
+
+  const sortedCols = Array.from(new Set(matching.map((b) => b.col))).sort((a, b) => a - b);
+  const colIndexByCol = new Map(sortedCols.map((c, idx) => [c, idx]));
+  const minL = Math.min(...timelineKeys);
+  const midCol = (sortedCols.length - 1) / 2;
+
+  const entries = [];
+  for (const board of matching) {
+    const ci = colIndexByCol.get(board.col) ?? 0;
+    const zIdx = board.l - minL;
+    entries.push({
+      board,
+      l: board.l,
+      indexInChain: zIdx,
+      columnKey: `T${board.t}-${board.color}`,
+      centerX: (ci - midCol) * STACK_TIMELINE_STRIDE,
+      centerY: 0,
+      z: zIdx * layerSpacing,
+      viewKind: 'parallel'
+    });
+  }
+
+  return entries;
+}
+
 export function squareCenter3D(entry, x, y, flipped) {
   const vx = flipped ? 7 - x : x;
   const vy = flipped ? 7 - y : y;
   return {
     x: entry.centerX - STACK_HALF + (vx + 0.5) * STACK_TILE,
-    y: -STACK_HALF + (7 - vy + 0.5) * STACK_TILE,
+    y: (entry.centerY || 0) - STACK_HALF + (7 - vy + 0.5) * STACK_TILE,
     z: entry.z
   };
 }
@@ -139,7 +234,7 @@ export function pickSquareInStack3D(sx, sy, width, height, cam, entries, flipped
     const hx = basis.pos.x + t * ray.x;
     const hy = basis.pos.y + t * ray.y;
     const localX = hx - (entry.centerX - STACK_HALF);
-    const localY = hy + STACK_HALF;
+    const localY = hy - ((entry.centerY || 0) - STACK_HALF);
 
     if (localX >= 0 && localX < STACK_BOARD_SIZE && localY >= 0 && localY < STACK_BOARD_SIZE) {
       const vx = Math.floor(localX / STACK_TILE);
@@ -227,6 +322,22 @@ export class StackRenderer3D {
 
   getLayout() {
     const stack = this.app.stack3d;
+    const sv = this.app.sliceView || {};
+    const sliceColor = this.app.selected ? this.app.selected.color : this.app.mv?.activePlayer || 'w';
+    if (this.app.viewMode === 'history') {
+      return computeHistoryLayout3D(this.app.mv, {
+        sliceColor,
+        showOpponentTurns: sv.historyShowOpponent,
+        layerSpacing: stack.layerSpacing
+      });
+    }
+    if (this.app.viewMode === 'parallel') {
+      return computeParallelLayout3D(this.app.mv, {
+        sliceColor,
+        showOpponentTurns: sv.parallelShowOpponent,
+        layerSpacing: stack.layerSpacing
+      });
+    }
     return computeStackLayout(
       this.app.mv,
       stack.focusedTimeline,
@@ -239,27 +350,62 @@ export class StackRenderer3D {
     const entries = this.getLayout();
     const maxZ = entries.length > 0 ? Math.max(...entries.map((e) => e.z)) : 0;
     const minZ = entries.length > 0 ? Math.min(...entries.map((e) => e.z)) : 0;
-    const midZ = focusTop ? maxZ * 0.62 + minZ * 0.38 : (maxZ + minZ) / 2;
+    const minX = entries.length > 0 ? Math.min(...entries.map((e) => e.centerX)) : 0;
+    const maxX = entries.length > 0 ? Math.max(...entries.map((e) => e.centerX)) : 0;
+    const midZ = focusTop && this.app.viewMode !== 'parallel' ? maxZ * 0.58 + minZ * 0.42 : (maxZ + minZ) / 2;
+    const midX = (minX + maxX) / 2;
+    const spanX = maxX - minX + STACK_BOARD_SIZE;
+    const spanZ = maxZ - minZ + STACK_BOARD_SIZE;
 
     const s = this.app.stack3d;
-    s.targetYaw = -0.58;
-    s.targetPitch = 0.54;
-    s.targetDistance = Math.max(540, Math.min(1150, 560 + (maxZ - minZ) * 0.85));
-    s.targetX = 0;
+    if (this.app.viewMode === 'parallel') {
+      s.targetYaw = -0.34;
+      s.targetPitch = 0.44;
+    } else if (this.app.viewMode === 'history') {
+      s.targetYaw = -0.46;
+      s.targetPitch = 0.48;
+    } else {
+      s.targetYaw = -0.58;
+      s.targetPitch = 0.54;
+    }
+    s.targetDistance = Math.max(540, Math.min(2350, 420 + Math.max(spanX * 0.85, spanZ * 1.15)));
+    s.targetX = midX;
     s.targetY = 0;
     s.targetZ = midZ;
+  }
+
+  focusTimeline3D(l) {
+    const entries = this.getLayout().filter((e) => e.l === l);
+    if (entries.length === 0) return;
+    const avgX = entries.reduce((sum, e) => sum + e.centerX, 0) / entries.length;
+    const avgZ = entries.reduce((sum, e) => sum + e.z, 0) / entries.length;
+    this.app.stack3d.targetX = avgX;
+    this.app.stack3d.targetY = 0;
+    this.app.stack3d.targetZ = avgZ;
+  }
+
+  focusTurn3D(t) {
+    const entries = this.getLayout().filter((e) => e.board.t === t);
+    if (entries.length === 0) return;
+    const avgX = entries.reduce((sum, e) => sum + e.centerX, 0) / entries.length;
+    const avgZ = entries.reduce((sum, e) => sum + e.z, 0) / entries.length;
+    this.app.stack3d.targetX = avgX;
+    this.app.stack3d.targetY = 0;
+    this.app.stack3d.targetZ = avgZ;
   }
 
   focusBoard(boardKey) {
     if (!this.app.mv) return;
     const board = this.app.mv.boards.get(boardKey);
     if (!board) return;
-    this.app.stack3d.focusedTimeline = board.l;
+    if (this.app.viewMode === 'stack3d') {
+      this.app.stack3d.focusedTimeline = board.l;
+    }
     const entries = this.getLayout();
     const match = entries.find((e) => e.board.key === boardKey);
     if (match) {
       this.app.stack3d.targetX = match.centerX;
-      this.app.stack3d.targetY = 0;
+      this.app.stack3d.targetY = match.centerY || 0;
       this.app.stack3d.targetZ = match.z;
     }
   }
@@ -402,12 +548,15 @@ export class StackRenderer3D {
     ctx.save();
     ctx.imageSmoothingEnabled = true;
 
-    // 2. Subtle 3D Floor Reference Grid beneath Z = -28
+    // 2. Subtle 3D Floor Reference Grid spanning all visible columns beneath Z = -28
     const floorZ = -28;
+    const minEntryX = entries.length > 0 ? Math.min(...entries.map((e) => e.centerX)) : 0;
+    const maxEntryX = entries.length > 0 ? Math.max(...entries.map((e) => e.centerX)) : 0;
+    const gridMinX = Math.floor((minEntryX - 280) / 64) * 64;
+    const gridMaxX = Math.ceil((maxEntryX + 280) / 64) * 64;
     ctx.strokeStyle = pal.gridStroke;
     ctx.lineWidth = 1;
-    const gridSpan = s.showAllTimelines ? 680 : 320;
-    for (let g = -gridSpan; g <= gridSpan; g += 64) {
+    for (let g = gridMinX; g <= gridMaxX; g += 64) {
       const a = projectPoint3D({ x: g, y: -320, z: floorZ }, basis, W, H, focal);
       const b = projectPoint3D({ x: g, y: 320, z: floorZ }, basis, W, H, focal);
       if (a && b) {
@@ -418,8 +567,8 @@ export class StackRenderer3D {
       }
     }
     for (let g = -320; g <= 320; g += 64) {
-      const a = projectPoint3D({ x: -gridSpan, y: g, z: floorZ }, basis, W, H, focal);
-      const b = projectPoint3D({ x: gridSpan, y: g, z: floorZ }, basis, W, H, focal);
+      const a = projectPoint3D({ x: gridMinX, y: g, z: floorZ }, basis, W, H, focal);
+      const b = projectPoint3D({ x: gridMaxX, y: g, z: floorZ }, basis, W, H, focal);
       if (a && b) {
         ctx.beginPath();
         ctx.moveTo(a.sx, a.sy);
@@ -428,22 +577,31 @@ export class StackRenderer3D {
       }
     }
 
-    // 3. Draw Vertical Corner Glass Pillars per Timeline Stack
-    const byTimeline = new Map();
+    // 3. Draw Vertical Corner Glass Pillars & Pedestal Plaques per 3D Column
+    const isParallel3D = app.viewMode === 'parallel';
+    const isHistory3D = app.viewMode === 'history';
+    const byColumn = new Map();
     for (const e of entries) {
-      if (!byTimeline.has(e.l)) byTimeline.set(e.l, []);
-      byTimeline.get(e.l).push(e);
+      const colId = isParallel3D ? (e.columnKey || `T${e.board.t}-${e.board.color}`) : `L${e.l}`;
+      if (!byColumn.has(colId)) byColumn.set(colId, []);
+      byColumn.get(colId).push(e);
     }
 
-    for (const [l, list] of byTimeline.entries()) {
+    const pillarStroke = isParallel3D
+      ? (themeId === 'sketch' ? 'rgba(2, 132, 199, 0.42)' : 'rgba(0, 212, 255, 0.36)')
+      : isHistory3D
+        ? (themeId === 'sketch' ? 'rgba(162, 28, 175, 0.40)' : 'rgba(213, 0, 255, 0.34)')
+        : pal.railColor;
+
+    for (const [, list] of byColumn.entries()) {
       if (list.length === 0) continue;
       const minZ = Math.min(...list.map((e) => e.z)) - STACK_SLAB_DEPTH;
       const maxZ = Math.max(...list.map((e) => e.z)) + 16;
       const cx = list[0].centerX;
       const pad = STACK_HALF + 8;
 
-      ctx.strokeStyle = pal.railColor;
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = pillarStroke;
+      ctx.lineWidth = 1.8;
       for (const [ox, oy] of [[-pad, -pad], [pad, -pad], [pad, pad], [-pad, pad]]) {
         const bot = projectPoint3D({ x: cx + ox, y: oy, z: minZ }, basis, W, H, focal);
         const top = projectPoint3D({ x: cx + ox, y: oy, z: maxZ }, basis, W, H, focal);
@@ -455,24 +613,90 @@ export class StackRenderer3D {
         }
       }
 
-      // Floating Timeline Stack Pedestal Label at base
+      // Floating Pedestal Plaque at base of each 3D column
       const labelPos = projectPoint3D({ x: cx, y: -STACK_HALF - 34, z: minZ - 4 }, basis, W, H, focal);
       if (labelPos) {
-        const isActiveL = app.mv.isTimelineActive(l);
-        ctx.fillStyle = pal.plaqueBg;
-        ctx.strokeStyle = isActiveL ? (l > 0 ? theme.badgeWhiteBorder : l < 0 ? theme.badgeBlackBorder : theme.badgeOriginBorder) : theme.badgeInactiveBorder;
-        ctx.lineWidth = 2;
-        ctx.fillRect(labelPos.sx - 56, labelPos.sy - 14, 112, 26);
-        ctx.strokeRect(labelPos.sx - 56, labelPos.sy - 14, 112, 26);
-        ctx.fillStyle = pal.plaqueText;
-        ctx.font = '700 11px "Inter", system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(
-          `${formatTimeline(l)} • ${isActiveL ? 'ACTIVE' : 'OPTIONAL'}`,
-          labelPos.sx,
-          labelPos.sy + 3
-        );
+        if (isParallel3D) {
+          const sample = list[0].board;
+          ctx.fillStyle = pal.plaqueBg;
+          ctx.strokeStyle = sample.col === present.col ? theme.presentReadyStroke : theme.parallelColor;
+          ctx.lineWidth = 2;
+          ctx.fillRect(labelPos.sx - 60, labelPos.sy - 14, 120, 26);
+          ctx.strokeRect(labelPos.sx - 60, labelPos.sy - 14, 120, 26);
+          ctx.fillStyle = pal.plaqueText;
+          ctx.font = '700 11px "Inter", system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(
+            `TURN ${sample.t} • ${sample.color === 'w' ? 'WHITE' : 'BLACK'}`,
+            labelPos.sx,
+            labelPos.sy + 3
+          );
+        } else {
+          const l = list[0].l;
+          const isActiveL = app.mv.isTimelineActive(l);
+          ctx.fillStyle = pal.plaqueBg;
+          ctx.strokeStyle = isActiveL
+            ? (l > 0 ? theme.badgeWhiteBorder : l < 0 ? theme.badgeBlackBorder : theme.badgeOriginBorder)
+            : theme.badgeInactiveBorder;
+          ctx.lineWidth = 2;
+          ctx.fillRect(labelPos.sx - 56, labelPos.sy - 14, 112, 26);
+          ctx.strokeRect(labelPos.sx - 56, labelPos.sy - 14, 112, 26);
+          ctx.fillStyle = pal.plaqueText;
+          ctx.font = '700 11px "Inter", system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(
+            `${formatTimeline(l)} • ${isActiveL ? 'ACTIVE' : 'OPTIONAL'}`,
+            labelPos.sx,
+            labelPos.sy + 3
+          );
+        }
       }
+    }
+
+    // Subtle 3D Multiverse Branch Bridges (Neon Blue) in History/Stack or Horizontal Time Rails (Neon Purple) in Parallel
+    if (isParallel3D) {
+      const byTimeline = new Map();
+      for (const e of entries) {
+        if (!byTimeline.has(e.l)) byTimeline.set(e.l, []);
+        byTimeline.get(e.l).push(e);
+      }
+      ctx.save();
+      ctx.strokeStyle = themeId === 'sketch' ? 'rgba(162, 28, 175, 0.35)' : 'rgba(213, 0, 255, 0.32)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 5]);
+      for (const list of byTimeline.values()) {
+        list.sort((a, b) => a.centerX - b.centerX);
+        for (let i = 0; i < list.length - 1; i++) {
+          const pA = projectPoint3D({ x: list[i].centerX + STACK_HALF + 8, y: 0, z: list[i].z }, basis, W, H, focal);
+          const pB = projectPoint3D({ x: list[i + 1].centerX - STACK_HALF - 8, y: 0, z: list[i + 1].z }, basis, W, H, focal);
+          if (pA && pB) {
+            ctx.beginPath();
+            ctx.moveTo(pA.sx, pA.sy);
+            ctx.lineTo(pB.sx, pB.sy);
+            ctx.stroke();
+          }
+        }
+      }
+      ctx.restore();
+    } else if (app.mv.branchLinks.length > 0) {
+      ctx.save();
+      ctx.strokeStyle = themeId === 'sketch' ? 'rgba(2, 132, 199, 0.42)' : 'rgba(0, 212, 255, 0.36)';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([6, 5]);
+      for (const link of app.mv.branchLinks) {
+        const pe = entryByKey.get(link.parentKey);
+        const ce = entryByKey.get(link.childKey);
+        if (!pe || !ce) continue;
+        const pA = projectPoint3D({ x: pe.centerX, y: 0, z: pe.z }, basis, W, H, focal);
+        const pB = projectPoint3D({ x: ce.centerX, y: 0, z: ce.z }, basis, W, H, focal);
+        if (pA && pB) {
+          ctx.beginPath();
+          ctx.moveTo(pA.sx, pA.sy);
+          ctx.lineTo(pB.sx, pB.sy);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
     }
 
     // Group legal destination highlights by board key
@@ -484,9 +708,10 @@ export class StackRenderer3D {
       }
     }
 
-    // 4. Sort Boards Back-to-Front (furthest from camera first, lower Z before higher Z)
+    // 4. Sort Boards Back-to-Front (furthest column from camera first, lower Z before higher Z in same column)
     const sortedEntries = [...entries].sort((a, b) => {
-      if (a.l === b.l) return a.z - b.z;
+      const sameCol = Math.abs(a.centerX - b.centerX) < 1;
+      if (sameCol) return a.z - b.z;
       const da =
         (a.centerX - basis.pos.x) * basis.forward.x +
         (a.centerY - basis.pos.y) * basis.forward.y +
@@ -507,6 +732,7 @@ export class StackRenderer3D {
       const z = entry.z;
       const zBot = z - STACK_SLAB_DEPTH;
       const isFutureLocked = board.isPlayable && board.col > present.col;
+      const isNoKingOpt = board.isPlayable && !boardHasKing(board, board.color);
       const isPlayableActor =
         board.isPlayable && !isFutureLocked && board.color === app.mv.activePlayer && !app.gameOver;
       const boardMoves = destByBoard.get(board.key) || [];
@@ -569,13 +795,17 @@ export class StackRenderer3D {
         rimWidth = isPlayableActor ? 3.2 : 2;
       }
       if (boardMoves.length > 0 && (!app.selected || app.selected.key !== board.key)) {
-        rimColor = boardMoves.some((m) => m.isBranch) ? theme.branchColor : theme.parallelColor;
-        rimWidth = 3.2;
+        const hasMultiverse = boardMoves.some((m) => m.plane === 'parallel' || m.plane === 'multiverse');
+        const repMove = hasMultiverse
+          ? boardMoves.find((m) => m.plane === 'parallel' || m.plane === 'multiverse')
+          : boardMoves[0];
+        rimColor = getMoveAxisStyle(repMove, themeId).core;
+        rimWidth = 3.8;
       }
 
       // Board top bezel
       ctx.save();
-      if (isFutureLocked) ctx.setLineDash([6, 4]);
+      if (isFutureLocked || isNoKingOpt) ctx.setLineDash([6, 4]);
       this._drawQuad(ctx, cornersTop, theme.boardFrameBg, rimColor, rimWidth);
       ctx.restore();
 
@@ -638,66 +868,71 @@ export class StackRenderer3D {
         }
       }
 
-      // Draw legal move markers flat in 3D perspective on this board
+      // Draw high-visibility NEON 4-axis legal move markers flat in 3D perspective:
+      // Normal (Length/Width) = Neon Green | Time = Neon Purple | Multiverse = Neon Blue
       for (const m of boardMoves) {
         const vx = flipped ? 7 - m.to.x : m.to.x;
         const vy = flipped ? 7 - m.to.y : m.to.y;
         const x0 = cx - STACK_HALF + vx * STACK_TILE;
         const y0 = -STACK_HALF + (7 - vy) * STACK_TILE;
-        const highlightColor = m.isSpatial ? theme.spatialColor : m.isBranch ? theme.branchColor : theme.parallelColor;
+        const axis = getMoveAxisStyle(m, themeId);
 
-        if (m.captured) {
-          const q = [
-            projectPoint3D({ x: x0 + 2, y: y0 + 2, z: z + 0.6 }, basis, W, H, focal),
-            projectPoint3D({ x: x0 + STACK_TILE - 2, y: y0 + 2, z: z + 0.6 }, basis, W, H, focal),
-            projectPoint3D({ x: x0 + STACK_TILE - 2, y: y0 + STACK_TILE - 2, z: z + 0.6 }, basis, W, H, focal),
-            projectPoint3D({ x: x0 + 2, y: y0 + STACK_TILE - 2, z: z + 0.6 }, basis, W, H, focal)
-          ];
-          this._drawQuad(ctx, q, 'rgba(232, 121, 249, 0.30)', highlightColor, 2.4);
-        } else {
-          const ctr = projectPoint3D(
-            { x: x0 + STACK_TILE / 2, y: y0 + STACK_TILE / 2, z: z + 0.8 },
-            basis,
-            W,
-            H,
-            focal
-          );
-          if (ctr) {
-            const rad = Math.max(3.5, (m.isBranch ? 7.5 : 5.5) * ctr.scale);
-            ctx.save();
-            ctx.fillStyle = highlightColor;
-            ctx.globalAlpha = 0.86;
-            ctx.beginPath();
-            ctx.ellipse(ctr.sx, ctr.sy, rad, rad * Math.max(0.38, Math.sin(basis.pitch)), 0, 0, Math.PI * 2);
-            ctx.fill();
-            if (m.isBranch) {
-              ctx.strokeStyle = theme.branchGlow;
-              ctx.lineWidth = 2;
-              ctx.beginPath();
-              ctx.ellipse(ctr.sx, ctr.sy, rad * 1.55, rad * 1.55 * Math.max(0.38, Math.sin(basis.pitch)), 0, 0, Math.PI * 2);
-              ctx.stroke();
-            }
-            ctx.restore();
-          }
+        // Bright translucent square wash so moves are immediately easy to spot in 3D
+        const sqQuad = [
+          projectPoint3D({ x: x0 + 1.5, y: y0 + 1.5, z: z + 0.6 }, basis, W, H, focal),
+          projectPoint3D({ x: x0 + STACK_TILE - 1.5, y: y0 + 1.5, z: z + 0.6 }, basis, W, H, focal),
+          projectPoint3D({ x: x0 + STACK_TILE - 1.5, y: y0 + STACK_TILE - 1.5, z: z + 0.6 }, basis, W, H, focal),
+          projectPoint3D({ x: x0 + 1.5, y: y0 + STACK_TILE - 1.5, z: z + 0.6 }, basis, W, H, focal)
+        ];
+        this._drawQuad(ctx, sqQuad, axis.fill, m.captured ? axis.core : axis.glow, m.captured ? 2.8 : 1.4);
+
+        const ctr = projectPoint3D(
+          { x: x0 + STACK_TILE / 2, y: y0 + STACK_TILE / 2, z: z + 1.0 },
+          basis,
+          W,
+          H,
+          focal
+        );
+        if (ctr) {
+          const rad = Math.max(4.0, (m.isSpatial ? 6.2 : 8.0) * ctr.scale);
+          const ry = rad * Math.max(0.42, Math.sin(basis.pitch));
+          ctx.save();
+          ctx.fillStyle = axis.core;
+          ctx.globalAlpha = 0.94;
+          ctx.beginPath();
+          ctx.ellipse(ctr.sx, ctr.sy, rad, ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Outer neon glow halo ring (extra dual Neon Purple ring if move crosses BOTH Multiverse + Time)
+          ctx.strokeStyle = axis.dualColor || axis.glow;
+          ctx.lineWidth = axis.dualColor ? 2.6 : 1.8;
+          ctx.beginPath();
+          ctx.ellipse(ctr.sx, ctr.sy, rad * (1.42 + pulse * 0.16), ry * (1.42 + pulse * 0.16), 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
         }
       }
 
       // Floating 3D Layer Plaque on right rim of board
-      const plaqueAnchor = projectPoint3D({ x: cx + framePad + 36, y: 0, z: z + 2 }, basis, W, H, focal);
+      const plaqueAnchor = projectPoint3D({ x: cx + framePad + 38, y: 0, z: z + 2 }, basis, W, H, focal);
       if (plaqueAnchor) {
         const tag = board.isPlayable
           ? isFutureLocked
             ? '🔒FUT'
-            : isPlayableActor && humanActive
-              ? '★ PLAY'
-              : 'WAIT'
+            : isNoKingOpt
+              ? 'NO-K'
+              : isPlayableActor && humanActive
+                ? '★PLAY'
+                : 'WAIT'
           : 'HIST';
-        const txt = `T${board.t}-${board.color.toUpperCase()} ${tag}`;
+        const txt = isParallel3D
+          ? `${formatTimeline(board.l)} ${tag}`
+          : `T${board.t}-${board.color.toUpperCase()} ${tag}`;
         ctx.fillStyle = pal.plaqueBg;
         ctx.strokeStyle = rimColor;
         ctx.lineWidth = 1.6;
-        ctx.fillRect(plaqueAnchor.sx - 46, plaqueAnchor.sy - 11, 92, 22);
-        ctx.strokeRect(plaqueAnchor.sx - 46, plaqueAnchor.sy - 11, 92, 22);
+        ctx.fillRect(plaqueAnchor.sx - 48, plaqueAnchor.sy - 11, 96, 22);
+        ctx.strokeRect(plaqueAnchor.sx - 48, plaqueAnchor.sy - 11, 96, 22);
         ctx.fillStyle = pal.plaqueText;
         ctx.font = '700 10px "Inter", system-ui, sans-serif';
         ctx.textAlign = 'center';
@@ -740,29 +975,66 @@ export class StackRenderer3D {
       }
     }
 
-    // 6. Vertical Time Corridor Laser for Selected Piece
+    // 6. All-Axes 3D Neon Move Laser Beams for Selected Piece (Time = Purple, Multiverse = Blue)
     if (app.selected && entryByKey.has(app.selected.key)) {
       const selEntry = entryByKey.get(app.selected.key);
-      const chainEntries = entries.filter((e) => e.l === selEntry.l && e.z < selEntry.z);
-      if (chainEntries.length > 0) {
-        const lowest = chainEntries.reduce((min, e) => (e.z < min.z ? e : min), chainEntries[0]);
-        const pTop = projectPoint3D(squareCenter3D(selEntry, app.selected.x, app.selected.y, flipped), basis, W, H, focal);
-        const pBot = projectPoint3D(squareCenter3D(lowest, app.selected.x, app.selected.y, flipped), basis, W, H, focal);
-        if (pTop && pBot) {
+      const originPt = squareCenter3D(selEntry, app.selected.x, app.selected.y, flipped);
+      originPt.z += 6;
+
+      // Subtle axis anchor corridor line along same-square stack
+      const sameColEntries = entries.filter((e) => Math.abs(e.centerX - selEntry.centerX) < 1 && e.key !== selEntry.key);
+      if (sameColEntries.length > 0) {
+        const lowE = sameColEntries.reduce((m, e) => (e.z < m.z ? e : m), selEntry);
+        const hiE = sameColEntries.reduce((m, e) => (e.z > m.z ? e : m), selEntry);
+        const pLow = projectPoint3D(squareCenter3D(lowE, app.selected.x, app.selected.y, flipped), basis, W, H, focal);
+        const pHi = projectPoint3D(squareCenter3D(hiE, app.selected.x, app.selected.y, flipped), basis, W, H, focal);
+        if (pLow && pHi) {
           ctx.save();
-          ctx.strokeStyle = 'rgba(232, 121, 249, 0.45)';
-          ctx.lineWidth = 3;
+          ctx.strokeStyle = isParallel3D ? 'rgba(0, 212, 255, 0.48)' : 'rgba(213, 0, 255, 0.48)';
+          ctx.lineWidth = 2.6;
           ctx.setLineDash([5, 5]);
           ctx.beginPath();
-          ctx.moveTo(pTop.sx, pTop.sy);
-          ctx.lineTo(pBot.sx, pBot.sy);
+          ctx.moveTo(pLow.sx, pLow.sy);
+          ctx.lineTo(pHi.sx, pHi.sy);
           ctx.stroke();
           ctx.restore();
         }
       }
+
+      // Draw vivid Neon Purple (Time) & Neon Blue (Multiverse) 3D rays to EVERY reachable off-board square!
+      for (const m of app.selected.moves) {
+        if (m.isSpatial) continue;
+        const te = entryByKey.get(m.to.key);
+        if (!te) continue;
+        const destPt = squareCenter3D(te, m.to.x, m.to.y, flipped);
+        destPt.z += 6;
+        const axis = getMoveAxisStyle(m, themeId);
+        const isHovered =
+          app.hoveredMove &&
+          app.hoveredMove.to.key === m.to.key &&
+          app.hoveredMove.to.x === m.to.x &&
+          app.hoveredMove.to.y === m.to.y;
+
+        ctx.save();
+        ctx.globalAlpha = isHovered ? 1.0 : 0.62;
+        this._drawArrow3D(
+          ctx,
+          originPt,
+          destPt,
+          basis,
+          W,
+          H,
+          focal,
+          axis.core,
+          isHovered ? 4.2 : 2.3,
+          !isHovered,
+          m.plane === 'history' ? 16 : 28
+        );
+        ctx.restore();
+      }
     }
 
-    // 7. 3D Move Arrows & Hovered 4D Trajectory
+    // 7. 3D Move Arrows & Hovered 4D Step-by-Step Ray Orbs
     if (app.showArrows) {
       for (const arr of app.mv.moveArrows) {
         const fe = entryByKey.get(arr.fromKey);
@@ -772,7 +1044,7 @@ export class StackRenderer3D {
         const p2 = squareCenter3D(te, arr.toX, arr.toY, flipped);
         const col =
           arr.kind === 'branch'
-            ? theme.branchGlow
+            ? theme.branchColor
             : arr.kind === 'parallel'
               ? theme.parallelColor
               : theme.spatialColor;
@@ -786,14 +1058,30 @@ export class StackRenderer3D {
       const fe = entryByKey.get(app.hoveredMove.from.key);
       const te = entryByKey.get(app.hoveredMove.to.key);
       if (fe && te) {
+        const axis = getMoveAxisStyle(app.hoveredMove, themeId);
         const p1 = squareCenter3D(fe, app.hoveredMove.from.x, app.hoveredMove.from.y, flipped);
         const p2 = squareCenter3D(te, app.hoveredMove.to.x, app.hoveredMove.to.y, flipped);
-        const col = app.hoveredMove.isSpatial
-          ? theme.spatialColor
-          : app.hoveredMove.isBranch
-            ? theme.branchGlow
-            : theme.parallelColor;
-        this._drawArrow3D(ctx, p1, p2, basis, W, H, focal, col, 3.6, true, 30);
+        p1.z += 8;
+        p2.z += 8;
+        this._drawArrow3D(ctx, p1, p2, basis, W, H, focal, axis.core, 4.2, false, 26);
+        // Glowing intermediate rayPath orbs
+        for (const stepPt of app.hoveredMove.rayPath || []) {
+          const se = entryByKey.get(stepPt.key);
+          if (!se) continue;
+          const sp3 = squareCenter3D(se, stepPt.x, stepPt.y, flipped);
+          sp3.z += 6;
+          const proj = projectPoint3D(sp3, basis, W, H, focal);
+          if (!proj) continue;
+          ctx.save();
+          ctx.fillStyle = axis.core;
+          ctx.strokeStyle = axis.dualColor || '#ffffff';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(proj.sx, proj.sy, 5.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
       }
     }
 

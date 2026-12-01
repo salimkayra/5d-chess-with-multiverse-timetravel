@@ -3,8 +3,8 @@
  * Supports '8bit', 'realistic', and 'sketch' styles + Ghost Branch Preview
  * ============================================================================ */
 
-import { BOARD_PX, COL_STRIDE, ROW_STRIDE, SQ_PX } from './constants.js';
-import { formatTimeline, halfTurnOf, nextSlot } from './engine.js';
+import { BOARD_PX, COL_STRIDE, ROW_STRIDE, SQ_PX, getMoveAxisStyle } from './constants.js';
+import { boardHasKing, formatTimeline, halfTurnOf, nextSlot } from './engine.js';
 import { getSprite } from './sprites.js';
 import { getTheme } from './themes.js';
 import { computeViewLayout, findSquareInViewLayout } from './view_layouts.js';
@@ -520,6 +520,7 @@ export class MultiverseRenderer {
       const { wx, wy } = entry;
       const isActiveL = app.mv.isTimelineActive(board.l);
       const isFutureLocked = board.isPlayable && board.col > present.col;
+      const isNoKingOpt = board.isPlayable && !boardHasKing(board, board.color);
       const isCurrentActorPlayable =
         board.isPlayable && !isFutureLocked && board.color === app.mv.activePlayer && !app.gameOver;
       const boardMoves = destByBoard.get(board.key) || [];
@@ -538,8 +539,11 @@ export class MultiverseRenderer {
         borderWidth = isCurrentActorPlayable ? 5 : 3;
       }
       if (boardMoves.length > 0 && (!app.selected || app.selected.key !== board.key)) {
-        const hasBranch = boardMoves.some((m) => m.isBranch);
-        borderColor = hasBranch ? theme.branchColor : theme.parallelColor;
+        const hasMultiverse = boardMoves.some((m) => m.plane === 'parallel' || m.plane === 'multiverse');
+        const repMove = hasMultiverse
+          ? boardMoves.find((m) => m.plane === 'parallel' || m.plane === 'multiverse')
+          : boardMoves[0];
+        borderColor = getMoveAxisStyle(repMove, themeId).core;
         borderWidth = 5;
       }
 
@@ -547,7 +551,7 @@ export class MultiverseRenderer {
       ctx.fillRect(wx - 5, wy - 5, BOARD_PX + 10, BOARD_PX + 10);
       ctx.strokeStyle = borderColor;
       ctx.lineWidth = borderWidth;
-      if (board.isPlayable && (!isActiveL || isFutureLocked)) ctx.setLineDash([6, 4]);
+      if (board.isPlayable && (!isActiveL || isFutureLocked || isNoKingOpt)) ctx.setLineDash([6, 4]);
       ctx.strokeRect(wx - 4, wy - 4, BOARD_PX + 8, BOARD_PX + 8);
       if (theme.sketchWobble) {
         ctx.lineWidth = 1.2;
@@ -567,30 +571,36 @@ export class MultiverseRenderer {
       const stateTag = board.isPlayable
         ? isFutureLocked
           ? '🔒 FUTURE'
-          : isCurrentActorPlayable && humanActive
-            ? '★ PLAY'
-            : 'WAIT'
+          : isNoKingOpt
+            ? 'NO KING OPT'
+            : isCurrentActorPlayable && humanActive
+              ? '★ PLAY'
+              : 'WAIT'
         : 'HISTORY';
       ctx.fillText(`T${board.t}-${board.color.toUpperCase()} [${stateTag}]`, wx, wy - 9);
 
-      // Warp Portal / Parallel Beacon Badge on distant target boards
+      // Neon Axis Target Beacon Badge on distant reachable boards (Purple = TIME, Blue = MULTIVERSE)
       if (boardMoves.length > 0 && (!app.selected || app.selected.key !== board.key)) {
-        const hasBranch = boardMoves.some((m) => m.isBranch);
-        ctx.fillStyle = hasBranch
-          ? themeId === 'sketch'
-            ? '#f3e8ff'
-            : '#701a75'
-          : themeId === 'sketch'
-            ? '#e0f2fe'
-            : '#083344';
-        ctx.strokeStyle = hasBranch ? theme.branchColor : theme.parallelColor;
-        ctx.lineWidth = 1.5;
-        ctx.fillRect(wx + BOARD_PX - 70, wy - 21, 70, 15);
-        ctx.strokeRect(wx + BOARD_PX - 70, wy - 21, 70, 15);
+        const hasMultiverse = boardMoves.some((m) => m.plane === 'parallel' || m.plane === 'multiverse');
+        const repMove = hasMultiverse
+          ? boardMoves.find((m) => m.plane === 'parallel' || m.plane === 'multiverse')
+          : boardMoves[0];
+        const axis = getMoveAxisStyle(repMove, themeId);
+        ctx.fillStyle = hasMultiverse
+          ? (themeId === 'sketch' ? '#e0f2fe' : '#082f49')
+          : (themeId === 'sketch' ? '#f3e8ff' : '#4a044e');
+        ctx.strokeStyle = axis.core;
+        ctx.lineWidth = 2;
+        ctx.fillRect(wx + BOARD_PX - 76, wy - 21, 76, 15);
+        ctx.strokeRect(wx + BOARD_PX - 76, wy - 21, 76, 15);
         ctx.fillStyle = themeId === 'sketch' ? '#1c1917' : '#ffffff';
         ctx.font = '11px "VT323", monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(hasBranch ? `WARP (${boardMoves.length})` : `JUMP (${boardMoves.length})`, wx + BOARD_PX - 35, wy - 10);
+        ctx.fillText(
+          hasMultiverse ? `MULTI (${boardMoves.length})` : `TIME (${boardMoves.length})`,
+          wx + BOARD_PX - 38,
+          wy - 10
+        );
       }
 
       const lightSq = board.isPlayable && !isFutureLocked ? theme.lightPlayable : theme.lightHistory;
@@ -647,61 +657,66 @@ export class MultiverseRenderer {
         ctx.fillRect(wx, wy, BOARD_PX, BOARD_PX);
       }
 
-      // Color-Coded Legal Move Highlights (Theme-styled)
+      // High-Visibility NEON 4-Axis Legal Move Highlights:
+      // Normal (Length/Width) = Neon Green | Time = Neon Purple | Multiverse = Neon Blue
       for (const m of boardMoves) {
         const { vx, vy } = logicalToVisualSquare(m.to.x, m.to.y, flipped);
         const sx = wx + vx * SQ_PX;
         const sy = wy + vy * SQ_PX;
-        const highlightColor = m.isSpatial ? theme.spatialColor : m.isBranch ? theme.branchColor : theme.parallelColor;
+        const axis = getMoveAxisStyle(m, themeId);
+
+        // Bright translucent square wash for easy readability
+        ctx.fillStyle = axis.fill;
+        ctx.fillRect(sx, sy, SQ_PX, SQ_PX);
 
         if (m.captured) {
-          ctx.fillStyle = m.isSpatial
-            ? 'rgba(74, 222, 128, 0.28)'
-            : m.isBranch
-              ? 'rgba(232, 121, 249, 0.32)'
-              : 'rgba(34, 211, 238, 0.30)';
-          ctx.fillRect(sx, sy, SQ_PX, SQ_PX);
-          ctx.strokeStyle = highlightColor;
-          ctx.lineWidth = 2.4;
+          ctx.strokeStyle = axis.core;
+          ctx.lineWidth = 2.6;
           if (theme.pixelated) {
             ctx.strokeRect(sx + 1.5, sy + 1.5, SQ_PX - 3, SQ_PX - 3);
           } else {
             ctx.beginPath();
-            ctx.arc(sx + SQ_PX / 2, sy + SQ_PX / 2, SQ_PX * 0.41, 0, Math.PI * 2);
+            ctx.arc(sx + SQ_PX / 2, sy + SQ_PX / 2, SQ_PX * 0.42, 0, Math.PI * 2);
             ctx.stroke();
           }
-        } else if (m.isBranch) {
+          if (axis.dualColor) {
+            ctx.strokeStyle = axis.dualColor;
+            ctx.lineWidth = 1.4;
+            ctx.strokeRect(sx + 3.5, sy + 3.5, SQ_PX - 7, SQ_PX - 7);
+          }
+        } else if (!m.isSpatial) {
+          const pad = 4.2 - pulse * 1.1;
+          ctx.strokeStyle = axis.dualColor || axis.glow;
+          ctx.lineWidth = 2.2;
           if (theme.pixelated) {
-            const pad = 4.5 - pulse * 1.2;
-            ctx.strokeStyle = theme.branchGlow;
-            ctx.lineWidth = 2;
             ctx.strokeRect(sx + pad, sy + pad, SQ_PX - pad * 2, SQ_PX - pad * 2);
-            ctx.fillStyle = theme.branchColor;
-            ctx.fillRect(sx + 8, sy + 8, 4, 4);
+            ctx.fillStyle = axis.core;
+            ctx.fillRect(sx + 7, sy + 7, 6, 6);
           } else {
-            ctx.strokeStyle = theme.branchColor;
-            ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.arc(sx + SQ_PX / 2, sy + SQ_PX / 2, 5.2 + pulse * 1.1, 0, Math.PI * 2);
+            ctx.arc(sx + SQ_PX / 2, sy + SQ_PX / 2, 5.8 + pulse * 1.0, 0, Math.PI * 2);
             ctx.stroke();
-            ctx.fillStyle = theme.branchColor;
+            ctx.fillStyle = axis.core;
             ctx.beginPath();
-            ctx.arc(sx + SQ_PX / 2, sy + SQ_PX / 2, 2.2, 0, Math.PI * 2);
+            ctx.arc(sx + SQ_PX / 2, sy + SQ_PX / 2, 3.2, 0, Math.PI * 2);
             ctx.fill();
           }
         } else if (theme.pixelated) {
-          const pip = 6 + pulse * 1.4;
-          ctx.fillStyle = highlightColor;
+          const pip = 7 + pulse * 1.4;
+          ctx.fillStyle = axis.core;
           ctx.fillRect(sx + (SQ_PX - pip) / 2, sy + (SQ_PX - pip) / 2, pip, pip);
           ctx.strokeStyle = '#020617';
-          ctx.lineWidth = 1;
+          ctx.lineWidth = 1.2;
           ctx.strokeRect(sx + (SQ_PX - pip) / 2, sy + (SQ_PX - pip) / 2, pip, pip);
         } else {
-          ctx.fillStyle = highlightColor;
-          ctx.globalAlpha = 0.82;
+          ctx.fillStyle = axis.core;
+          ctx.globalAlpha = 0.92;
           ctx.beginPath();
-          ctx.arc(sx + SQ_PX / 2, sy + SQ_PX / 2, 3.6 + pulse * 0.7, 0, Math.PI * 2);
+          ctx.arc(sx + SQ_PX / 2, sy + SQ_PX / 2, 4.2 + pulse * 0.7, 0, Math.PI * 2);
           ctx.fill();
+          ctx.strokeStyle = axis.glow;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
           ctx.globalAlpha = 1;
         }
       }
@@ -723,8 +738,8 @@ export class MultiverseRenderer {
       }
     }
 
-    // 5b. Same-Square Dimensional Anchor Guides & Selected Piece Fan in History / Parallel Views
-    if (app.selected && (layout.mode === 'history' || layout.mode === 'parallel') && layout.posByKey.has(app.selected.key)) {
+    // 5b. All-Axes Neon Move Beams (Time = Neon Purple, Multiverse = Neon Blue) for Selected Piece
+    if (app.selected && layout.posByKey.has(app.selected.key)) {
       const originCenter = this.squareCenterInLayout(
         layout,
         app.selected.key,
@@ -732,56 +747,23 @@ export class MultiverseRenderer {
         app.selected.y,
         flipped
       );
-      const guideColor = layout.mode === 'history' ? theme.branchColor : theme.parallelColor;
-      const anchorPoints = [];
-
-      for (const e of layout.entries) {
-        if (layout.mode === 'history' && e.board.l === app.selected.l) {
-          anchorPoints.push({ entry: e, center: this.squareCenterInLayout(layout, e.board.key, app.selected.x, app.selected.y, flipped) });
-        } else if (layout.mode === 'parallel' && e.board.t === app.selected.t && e.board.color === app.selected.color) {
-          anchorPoints.push({ entry: e, center: this.squareCenterInLayout(layout, e.board.key, app.selected.x, app.selected.y, flipped) });
-        }
-      }
-
-      if (anchorPoints.length > 1) {
-        ctx.save();
-        ctx.strokeStyle = guideColor;
-        ctx.globalAlpha = 0.42;
-        ctx.lineWidth = 2;
-        ctx.setLineDash([5, 5]);
-        ctx.beginPath();
-        anchorPoints.forEach((ap, i) => {
-          if (!ap.center) return;
-          if (i === 0) ctx.moveTo(ap.center.cx, ap.center.cy);
-          else ctx.lineTo(ap.center.cx, ap.center.cy);
-        });
-        ctx.stroke();
-        ctx.setLineDash([]);
-        // Soft anchor box on matching (x, y) squares across turns/timelines
-        for (const ap of anchorPoints) {
-          if (!ap.center || ap.entry.board.key === app.selected.key) continue;
-          ctx.strokeRect(ap.center.cx - SQ_PX / 2 + 1, ap.center.cy - SQ_PX / 2 + 1, SQ_PX - 2, SQ_PX - 2);
-        }
-        ctx.restore();
-      }
-
-      // Subtle trajectory lines from selected piece to visible non-spatial targets
       if (originCenter) {
         for (const m of app.selected.moves) {
           if (m.isSpatial) continue;
           const destCenter = this.squareCenterInLayout(layout, m.to.key, m.to.x, m.to.y, flipped);
           if (!destCenter) continue;
+          const axis = getMoveAxisStyle(m, themeId);
           ctx.save();
-          ctx.globalAlpha = 0.44;
+          ctx.globalAlpha = 0.56;
           this.drawPixelArrow(
             originCenter.cx,
             originCenter.cy,
             destCenter.cx,
             destCenter.cy,
-            m.isBranch ? theme.branchColor : theme.parallelColor,
-            2.2,
+            axis.core,
+            2.4,
             true,
-            false
+            true
           );
           ctx.restore();
         }
@@ -827,7 +809,7 @@ export class MultiverseRenderer {
         app.hoveredMove.to.y,
         flipped
       );
-      const rayColor = app.hoveredMove.isBranch ? theme.branchColor : theme.parallelColor;
+      const rayColor = getMoveAxisStyle(app.hoveredMove, themeId).core;
 
       if (p1 && p2) {
         const visibleRayPts = (app.hoveredMove.rayPath || [])
