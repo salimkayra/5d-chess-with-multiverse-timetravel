@@ -106,7 +106,7 @@ export function computeAIMoveset(startMv, level) {
       }
 
       const present = cand.mv.getPresentInfo();
-      const playable = cand.mv.getPlayableBoards(aiColor);
+      const playable = cand.mv.getMovableBoards(aiColor);
       const presentBoards = playable.filter((b) => b.col === present.col);
       const targetBoard = presentBoards[0] || playable[0];
       if (!targetBoard) continue;

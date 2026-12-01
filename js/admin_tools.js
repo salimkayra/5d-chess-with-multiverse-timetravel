@@ -34,8 +34,8 @@ export function paintSquareOnBoard(mv, boardKey, x, y, brush) {
 export function spawnChaosTimeline(mv, forColor = null) {
   if (!mv) return null;
   const color = forColor === 'w' || forColor === 'b' ? forColor : mv.activePlayer;
-  const playable = mv.getPlayableBoards(mv.activePlayer);
-  const source = playable[0] || Array.from(mv.boards.values()).pop();
+  const playable = mv.getMovableBoards(mv.activePlayer);
+  const source = playable[0] || mv.getPlayableBoards(mv.activePlayer)[0] || Array.from(mv.boards.values()).pop();
   if (!source) return null;
 
   const newL = color === 'w' ? ++mv.maxWhiteL : --mv.minBlackL;

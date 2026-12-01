@@ -246,6 +246,28 @@ export class Multiverse {
     }
     return list;
   }
+
+  // A board is in the future if its half-turn column lies strictly ahead of The Present bar
+  isBoardInFuture(board) {
+    if (!board) return false;
+    return board.col > this.getPresentInfo().col;
+  }
+
+  // A board can only have pieces moved from it once The Present bar catches up (col <= present.col)
+  isBoardMovableNow(board, color = this.activePlayer) {
+    if (!board || !board.isPlayable || board.color !== color) return false;
+    return !this.isBoardInFuture(board);
+  }
+
+  getMovableBoards(color = this.activePlayer) {
+    const presentCol = this.getPresentInfo().col;
+    return this.getPlayableBoards(color).filter((tip) => tip.col <= presentCol);
+  }
+
+  getFutureLockedBoards(color = this.activePlayer) {
+    const presentCol = this.getPresentInfo().col;
+    return this.getPlayableBoards(color).filter((tip) => tip.col > presentCol);
+  }
 }
 
 /* ============================================================================
@@ -390,9 +412,10 @@ export function isSquareSpatiallyAttacked(board, tx, ty, byColor) {
   return false;
 }
 
-export function generatePieceMovesFromBoard(mv, board, x, y, includeCastling = true) {
+export function generatePieceMovesFromBoard(mv, board, x, y, includeCastling = true, options = {}) {
   const piece = board.grid[y][x];
   if (!piece || piece.color !== board.color) return [];
+  if (!options.ignorePresentLock && board.isPlayable && mv.isBoardInFuture(board)) return [];
   const moves = [];
   const color = piece.color;
   const oppColor = color === 'w' ? 'b' : 'w';
@@ -585,6 +608,7 @@ export function applyMoveToMultiverse(mv, move, stagedTag = true) {
   const originBoard = mv.getBoard(move.from.l, move.from.t, move.color);
   const targetBoard = mv.getBoard(move.to.l, move.to.t, move.color);
   if (!originBoard || !targetBoard || !originBoard.isPlayable) return false;
+  if (mv.isBoardInFuture(originBoard)) return false;
 
   const movingPiece = { ...originBoard.grid[move.from.y][move.from.x], hasMoved: true };
   if (move.promotion) movingPiece.type = move.promotion;
@@ -705,7 +729,7 @@ export function findKingCapturesByColor(mv, attackerColor) {
       for (let x = 0; x < 8; x++) {
         const p = b.grid[y][x];
         if (!p || p.color !== attackerColor) continue;
-        const pMoves = generatePieceMovesFromBoard(mv, b, x, y, false);
+        const pMoves = generatePieceMovesFromBoard(mv, b, x, y, false, { ignorePresentLock: true });
         for (const m of pMoves) {
           const tb = mv.getBoard(m.to.l, m.to.t, attackerColor);
           if (!tb) continue;
@@ -739,7 +763,7 @@ export function getCurrentThreats(mv) {
   const sim = mv.clone();
   const simKeyToRealKey = new Map();
 
-  for (const b of sim.getPlayableBoards(mv.activePlayer)) {
+  for (const b of sim.getMovableBoards(mv.activePlayer)) {
     b.isPlayable = false;
     const ns = nextSlot(b.t, b.color);
     const simulatedBoard = new Board(b.l, ns.t, ns.color, cloneGrid(b.grid), true);
@@ -775,7 +799,7 @@ export function hasAnyLegalMoveset(mv, nodeBudget = 3200) {
     }
 
     const present = curMv.getPresentInfo();
-    const playable = curMv.getPlayableBoards(curMv.activePlayer);
+    const playable = curMv.getMovableBoards(curMv.activePlayer);
     if (playable.length === 0) return false;
 
     const presentBoards = playable.filter((b) => b.col === present.col);
