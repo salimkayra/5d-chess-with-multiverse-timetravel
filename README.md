@@ -65,9 +65,10 @@ Click **`STYLE: 8-BIT`** in the top bar (or pick a card inside **MODES**) to tra
 
 ---
 
-## Authentic 5D Chess Mechanics & Variants
+## Authentic 5D Chess Mechanics & Normal Chess Mode
 
-Choose between **3 variants** inside **MODES**:
+Switch in **1 click** between **5D Chess** and **Normal Chess (Classic 2D)** using the **`MODE:5D CHESS` / `MODE:NORMAL`** toggle button in the top bar (or press **`M`**), or pick from **4 variants** inside **MODES** (also supported in Friends Challenges, Multiplayer rooms, and all 5 AI tiers):
+- **Normal Chess (Classic 2D):** Single centered 8×8 chessboard with classic chess rules—strictly 2D movement, legal check/pin filtering, castling (`O-O` / `O-O-O`), En Passant, pawn promotion, checkmate/stalemate, match clocks, undo, and all 3 graphic styles—with no time travel or multiverse clutter.
 - **Standard 5D (8×8):** Classic chess pieces generalized across 4D coordinates `(X, Y, T, L)`.
 - **5D Fairy (Unicorns & Dragons):** Replaces c/f Bishops with authentic 5D fairy pieces:
   - **Unicorn (`U`):** Slides equally along **exactly 3 axes** simultaneously (triagonal).
@@ -129,9 +130,10 @@ Play as White or Black in any variant against 5 rated AI tiers:
 | Action | Control |
 | --- | --- |
 | Select piece / play move | Left-click or tap square in 2D Grid or 3D Stack (or click 4D jump chips in inspector) |
+| Switch Normal Chess &harr; 5D Chess | **`M`** or **`MODE:5D CHESS / MODE:NORMAL`** button |
 | Toggle 2D Grid / 3D Timeline Stack | **`V`** or **`VIEW:2D GRID / 3D STACK`** button |
-| Toggle History View (single-timeline slice) | **`H`** or **`HISTORY`** button |
-| Toggle Parallel View (same-turn timeline slice) | **`P`** or **`PARALLEL`** button |
+| Toggle 3D History View (all timelines) | **`H`** or **`3D HISTORY`** button |
+| Toggle 3D Parallel View (all multiverses) | **`P`** or **`3D PARALLEL`** button |
 | Toggle Admin God Panel *(admins only)* | **`G`** or **`★ GOD PANEL`** button |
 | Pan (2D) / Orbit & Lift (3D) | Click-drag (`Shift+Drag` to lift in 3D), touch-drag, `WASD`, or Arrow keys |
 | Zoom camera | Mouse wheel, pinch-to-zoom, or `+` / `-` HUD buttons |
