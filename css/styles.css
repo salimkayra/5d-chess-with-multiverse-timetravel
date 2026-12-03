@@ -212,13 +212,18 @@ body[data-theme='sketch'] .bg-\[\#162040\],
 body[data-theme='sketch'] .bg-\[\#101528\],
 body[data-theme='sketch'] .bg-\[\#0b1020\],
 body[data-theme='sketch'] .bg-\[\#241b0c\],
-body[data-theme='sketch'] .bg-\[\#1a1333\] {
+body[data-theme='sketch'] .bg-\[\#1a1333\],
+body[data-theme='sketch'] .bg-\[\#10252c\] {
   background-color: #f4ecd8;
   color: #1c1917;
 }
 body[data-theme='sketch'] .text-cyan-300,
 body[data-theme='sketch'] .text-cyan-200 {
   color: #0369a1;
+}
+body[data-theme='sketch'] .text-teal-300,
+body[data-theme='sketch'] .text-teal-200 {
+  color: #0f766e;
 }
 body[data-theme='sketch'] .text-amber-300,
 body[data-theme='sketch'] .text-amber-200,
@@ -240,7 +245,10 @@ body[data-theme='sketch'] .text-rose-400 {
 body[data-theme='sketch'] .text-white {
   color: #1c1917;
 }
+body[data-theme='sketch'] .bg-indigo-600,
 body[data-theme='sketch'] .bg-indigo-700,
+body[data-theme='sketch'] .bg-teal-700,
+body[data-theme='sketch'] .bg-teal-800,
 body[data-theme='sketch'] .bg-emerald-600,
 body[data-theme='sketch'] .bg-amber-600,
 body[data-theme='sketch'] .bg-amber-700,

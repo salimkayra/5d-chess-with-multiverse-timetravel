@@ -97,6 +97,9 @@
       <button id="btnSound" class="retro-btn bg-slate-800 text-cyan-300 border-slate-500 px-2 py-1.5 text-[8px]" title="Toggle 8-Bit Chiptune Audio">
         SFX:ON
       </button>
+      <button id="btnOpenings" class="retro-btn bg-teal-800 text-teal-100 border-teal-400 px-2 py-1.5 text-[8px]" title="Chess Openings Guide &amp; Cheatsheet — 63 Openings [O]">
+        OPENINGS
+      </button>
       <button id="btnTutorial" class="retro-btn bg-amber-700 text-amber-100 border-amber-400 px-2 py-1.5 text-[8px]">
         TUTORIAL
       </button>
@@ -173,6 +176,20 @@
           <div id="toastSubtitle" class="text-xs sm:text-sm text-slate-300 leading-none mt-0.5">Playable at T1-B</div>
         </div>
       </div>
+    </div>
+
+    <!-- Live Opening Book Detector & Next-Move Cheatsheet Pill -->
+    <div id="liveOpeningChip" class="absolute top-3 left-3 z-20 retro-panel px-2.5 py-1.5 border-teal-400/90 max-w-[84vw] sm:max-w-md pointer-events-auto flex items-start gap-2">
+      <button id="btnLiveOpeningOpen" type="button" class="text-left min-w-0 flex-1 cursor-pointer group" title="Click to open this opening in the Openings Cheatsheet [O]">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span class="font-pixel text-[7px] px-1.5 py-0.5 rounded bg-teal-900 text-teal-200 border border-teal-400/80 shrink-0">BOOK</span>
+          <span id="liveOpeningName" class="text-xs sm:text-sm font-bold text-teal-200 group-hover:text-white truncate">Opening Book Ready (63 Lines)</span>
+        </div>
+        <div id="liveOpeningNext" class="text-[11px] sm:text-xs text-slate-300 leading-tight mt-0.5 truncate">
+          Popular 1st moves: 1. e4 &bull; 1. d4 &bull; 1. c4 &bull; 1. Nf3
+        </div>
+      </button>
+      <button id="btnHideLiveOpening" type="button" class="text-slate-400 hover:text-white text-base leading-none px-1 cursor-pointer" title="Hide live opening bar (reopen anytime via OPENINGS [O])">&times;</button>
     </div>
 
     <!-- Guided Interactive Tutorial / Puzzle Banner -->
@@ -570,7 +587,8 @@
             <div class="font-pixel text-[10px] text-amber-300">5. INTERACTIVE GUIDED TUTORIAL (5 LESSONS)</div>
             <p class="text-sm sm:text-base text-slate-300 mt-0.5">Hands-on lessons covering spatial moves, branching timelines, parallel jumps, past-King snipes, and 3-axis Unicorns.</p>
           </div>
-          <div class="flex gap-2 shrink-0">
+          <div class="flex flex-wrap gap-2 shrink-0">
+            <button id="btnOpenOpeningsFromMenu" class="retro-btn bg-teal-700 text-white border-teal-300 px-3 py-2 text-[8px]">OPENINGS BOOK</button>
             <button id="btnOpenGuideFromMenu" class="retro-btn bg-slate-800 text-amber-200 border-amber-400 px-3 py-2 text-[8px]">RULEBOOK</button>
             <button id="btnStartInteractiveTutorial" class="retro-btn bg-amber-600 text-slate-950 border-amber-300 px-3 py-2 text-[8px] font-bold">PLAY LESSONS</button>
           </div>
@@ -1066,6 +1084,163 @@
           </div>
           <div id="adminFeedback" class="text-xs text-amber-300 min-h-[1rem]"></div>
           <div id="adminAccountsList" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 9: CHESS OPENINGS GUIDE & INTERACTIVE CHEATSHEET ================= -->
+  <div id="openingsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-2 sm:p-3 backdrop-blur-sm">
+    <div class="retro-panel w-full max-w-6xl max-h-[94dvh] flex flex-col overflow-hidden border-teal-400">
+      <!-- Header -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-[#10252c] border-b-2 border-teal-500/70">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <h2 class="font-pixel text-[10px] sm:text-xs text-teal-300">CHESS OPENINGS GUIDE &amp; CHEATSHEET</h2>
+          <span id="openingsTotalBadge" class="px-2 py-0.5 rounded bg-teal-950 border border-teal-400 text-xs text-teal-200 font-bold">63 OPENINGS</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="btnOpTabExplorer" type="button" class="px-2.5 py-1 rounded bg-teal-600 text-slate-950 border border-teal-200 font-pixel text-[8px] font-bold cursor-pointer">
+            EXPLORER &amp; BOARD
+          </button>
+          <button id="btnOpTabCheatsheet" type="button" class="px-2.5 py-1 rounded bg-slate-800 text-slate-200 border border-slate-600 font-pixel text-[8px] cursor-pointer">
+            CHEATSHEET TABLE
+          </button>
+          <button id="btnCloseOpenings" type="button" class="retro-btn bg-slate-800 text-white border-slate-500 px-2.5 py-1 text-[9px]">CLOSE</button>
+        </div>
+      </div>
+
+      <!-- TAB 1: Interactive Explorer + Mini-Board Stepper -->
+      <div id="openingsTabExplorer" class="flex-1 min-h-0 flex flex-col overflow-hidden">
+        <!-- Search & Category Filter Bar -->
+        <div class="px-3.5 py-2.5 bg-slate-950/75 border-b border-slate-700/80 space-y-2 shrink-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="inputOpeningSearch" type="text" placeholder="Search opening, ECO (C50, B90), move (Nf3, c5), or trap..." class="flex-1 min-w-[200px] px-2.5 py-1.5 rounded bg-slate-900 border border-slate-600 text-sm text-slate-100 focus:outline-none focus:border-teal-400" />
+            <select id="selectOpeningSide" class="px-2 py-1.5 rounded bg-slate-900 border border-slate-600 text-xs sm:text-sm text-slate-100">
+              <option value="all">All Sides</option>
+              <option value="w">White Repertoire</option>
+              <option value="b">Black Defenses</option>
+            </select>
+            <button id="btnToggleLiveOpeningInModal" type="button" class="px-2.5 py-1.5 rounded bg-teal-950 hover:bg-teal-900 border border-teal-400 text-xs text-teal-200 cursor-pointer" title="Show or hide the live in-game opening detector pill">
+              LIVE BOOK:ON
+            </button>
+            <span id="openingMatchCount" class="text-xs text-slate-400 shrink-0">63 shown</span>
+          </div>
+          <div id="openingCategoryTabs" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <!-- Split Explorer Body -->
+        <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+          <!-- Left: Scrollable Opening Cards -->
+          <div id="openingsList" class="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-slate-700/80 overflow-y-auto p-2.5 space-y-1.5 max-h-[34dvh] lg:max-h-none"></div>
+
+          <!-- Right: Interactive Mini-Board, Move Stepper & Strategic Breakdown -->
+          <div class="lg:col-span-7 overflow-y-auto p-3.5 space-y-3">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 id="opDetailTitle" class="font-pixel text-xs sm:text-sm text-teal-300 leading-snug">Italian Game — Giuoco Piano</h3>
+                <div id="opDetailBadges" class="flex flex-wrap items-center gap-1.5 mt-1 text-xs"></div>
+              </div>
+              <div class="flex flex-wrap gap-1.5 shrink-0">
+                <button id="btnOpPractice2D" type="button" class="retro-btn bg-amber-500 text-slate-950 border-amber-200 px-2.5 py-1.5 text-[8px] font-bold" title="Load this opening onto the Normal 2D Chess board to play from here">
+                  PLAY IN 2D
+                </button>
+                <button id="btnOpPractice5D" type="button" class="retro-btn bg-indigo-700 text-white border-cyan-300 px-2.5 py-1.5 text-[8px] font-bold" title="Load this opening onto Timeline L0 in 5D Chess">
+                  PLAY IN 5D
+                </button>
+              </div>
+            </div>
+
+            <!-- Interactive Mini-Board + Controls -->
+            <div class="flex flex-col sm:flex-row gap-3 items-center sm:items-start bg-slate-900/75 border border-slate-700 rounded-lg p-3">
+              <div class="flex flex-col items-center gap-2 shrink-0">
+                <canvas id="openingPreviewCanvas" width="240" height="240" class="w-[224px] h-[224px] rounded border-2 border-teal-400/80 bg-slate-950 pixelated"></canvas>
+                <div class="flex items-center gap-1">
+                  <button id="btnOpFirst" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs text-slate-100 cursor-pointer" title="Start position">|&lt;</button>
+                  <button id="btnOpPrev" type="button" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs text-slate-100 cursor-pointer" title="Previous move">&lt;</button>
+                  <span id="opPlyIndicator" class="px-2 py-1 text-xs font-mono text-teal-200 min-w-[66px] text-center">Ply 0/0</span>
+                  <button id="btnOpNext" type="button" class="px-2.5 py-1 rounded bg-teal-800 hover:bg-teal-700 border border-teal-400 text-xs text-white font-bold cursor-pointer" title="Next move">&gt;</button>
+                  <button id="btnOpLast" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs text-slate-100 cursor-pointer" title="Final position">&gt;|</button>
+                  <button id="btnOpFlip" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs text-amber-200 cursor-pointer" title="Flip board perspective">FLIP</button>
+                </div>
+              </div>
+
+              <div class="flex-1 min-w-0 w-full space-y-2.5">
+                <div>
+                  <div class="text-[11px] uppercase tracking-wider text-slate-400 font-bold mb-1">Opening Move Line (Click any move):</div>
+                  <div id="opMoveChips" class="flex flex-wrap gap-1"></div>
+                </div>
+                <div class="p-2.5 rounded bg-teal-950/55 border border-teal-500/60">
+                  <div class="text-[11px] uppercase tracking-wider text-teal-300 font-bold">Move Explanation</div>
+                  <p id="opCurrentMoveNote" class="text-sm text-slate-100 leading-snug mt-0.5"></p>
+                </div>
+                <p id="opSummary" class="text-sm text-slate-200 leading-snug"></p>
+              </div>
+            </div>
+
+            <!-- Strategic Plans & Cheatsheet Trap Box -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm">
+              <div class="p-2.5 rounded-lg bg-amber-950/35 border border-amber-500/60">
+                <div class="font-pixel text-[8px] text-amber-300 mb-1">WHITE'S PLAN</div>
+                <p id="opWhitePlan" class="text-slate-200 leading-snug"></p>
+              </div>
+              <div class="p-2.5 rounded-lg bg-cyan-950/35 border border-cyan-500/60">
+                <div class="font-pixel text-[8px] text-cyan-300 mb-1">BLACK'S PLAN</div>
+                <p id="opBlackPlan" class="text-slate-200 leading-snug"></p>
+              </div>
+            </div>
+            <div class="p-2.5 rounded-lg bg-rose-950/35 border border-rose-500/70 text-sm">
+              <div class="font-pixel text-[8px] text-rose-300 mb-1">CHEATSHEET TIP / KEY TRAP</div>
+              <p id="opTrapTip" class="text-rose-100 leading-snug"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: At-a-Glance Master Cheatsheet & Quick Response Matrix -->
+      <div id="openingsTabCheatsheet" class="hidden flex-1 min-h-0 overflow-y-auto p-4 space-y-4 text-sm">
+        <!-- Golden Rules -->
+        <div class="p-3 rounded-lg bg-amber-950/30 border border-amber-400/70">
+          <div class="font-pixel text-[9px] text-amber-300 mb-2">5 GOLDEN OPENING RULES (2D &amp; 5D CHESS)</div>
+          <ol id="opGoldenRulesList" class="list-decimal list-inside space-y-1 text-slate-200"></ol>
+        </div>
+
+        <!-- Quick Response Matrix -->
+        <div class="space-y-2">
+          <div class="font-pixel text-[9px] text-cyan-300">INSTANT RESPONSE CHEATSHEET ("IF OPPONENT PLAYS X &rarr; PLAY Y")</div>
+          <div class="overflow-x-auto rounded-lg border border-slate-700">
+            <table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-slate-900 text-cyan-200 border-b border-slate-700">
+                <tr>
+                  <th class="px-2.5 py-2">OPPONENT PLAYS</th>
+                  <th class="px-2.5 py-2">SOLID REPLY</th>
+                  <th class="px-2.5 py-2">SHARP / COUNTER REPLY</th>
+                  <th class="px-2.5 py-2">CORE IDEA</th>
+                </tr>
+              </thead>
+              <tbody id="opQuickResponseBody" class="divide-y divide-slate-800 bg-slate-950/70 text-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Master All-Openings Table -->
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-pixel text-[9px] text-teal-300">COMPLETE MASTER CHEATSHEET — ALL 63 OPENINGS (CLICK ANY ROW TO VIEW BOARD)</span>
+          </div>
+          <div class="overflow-x-auto rounded-lg border border-slate-700">
+            <table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-slate-900 text-teal-200 border-b border-slate-700">
+                <tr>
+                  <th class="px-2 py-2">ECO</th>
+                  <th class="px-2 py-2">OPENING</th>
+                  <th class="px-2 py-2">MOVES</th>
+                  <th class="px-2 py-2">STYLE</th>
+                  <th class="px-2 py-2">CHEATSHEET TIP</th>
+                </tr>
+              </thead>
+              <tbody id="opMasterTableBody" class="divide-y divide-slate-800 bg-slate-950/70 text-slate-200"></tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>
