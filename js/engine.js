@@ -471,6 +471,11 @@ export function isSquareSpatiallyAttacked(board, tx, ty, byColor) {
 
 export function isCastlingSquareAttacked4D(mv, board, tx, ty, byColor) {
   if (isSquareSpatiallyAttacked(board, tx, ty, byColor)) return true;
+  if (mv.variant === 'classic') return false;
+
+  // Fast-path: if opponent has no playable boards on other timelines/turns, no 4D transit attack exists
+  const existingOppBoards = mv.getPlayableBoards(byColor);
+  if (existingOppBoards.length === 0) return false;
 
   // Check if any opponent playable board on another timeline/turn attacks (board.l, nextT, tx, ty)
   const ns = nextSlot(board.t, board.color);

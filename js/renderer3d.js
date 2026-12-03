@@ -165,14 +165,12 @@ export function computeParallelLayout3D(mv, opts = {}) {
   let matching = [];
   for (const l of timelineKeys) {
     const chain = mv.timelines.get(l) || [];
-    for (const b of chain) {
-      if (showOpp || b.color === sliceColor) matching.push(b);
+    let filtered = showOpp ? [...chain] : chain.filter((b) => b.color === sliceColor);
+    // Guarantee every multiverse/timeline remains visible even if it currently only has opponent boards
+    if (filtered.length === 0 && chain.length > 0) {
+      filtered = [chain[chain.length - 1]];
     }
-  }
-  if (matching.length === 0) {
-    for (const l of timelineKeys) {
-      matching.push(...(mv.timelines.get(l) || []));
-    }
+    matching.push(...filtered);
   }
 
   const sortedCols = Array.from(new Set(matching.map((b) => b.col))).sort((a, b) => a - b);
@@ -346,7 +344,7 @@ export class StackRenderer3D {
     );
   }
 
-  resetCamera(focusTop = true) {
+  resetCamera(focusTop = true, immediate = false) {
     const entries = this.getLayout();
     const maxZ = entries.length > 0 ? Math.max(...entries.map((e) => e.z)) : 0;
     const minZ = entries.length > 0 ? Math.min(...entries.map((e) => e.z)) : 0;
@@ -372,6 +370,15 @@ export class StackRenderer3D {
     s.targetX = midX;
     s.targetY = 0;
     s.targetZ = midZ;
+
+    if (immediate) {
+      s.yaw = s.targetYaw;
+      s.pitch = s.targetPitch;
+      s.distance = s.targetDistance;
+      s.camTargetX = s.targetX;
+      s.camTargetY = s.targetY;
+      s.camTargetZ = s.targetZ;
+    }
   }
 
   focusTimeline3D(l) {
@@ -416,12 +423,21 @@ export class StackRenderer3D {
     const sx = clientX - rect.left;
     const sy = clientY - rect.top;
     const entries = this.getLayout();
+    const s = this.app.stack3d;
+    const liveCam = {
+      yaw: s.yaw,
+      pitch: s.pitch,
+      distance: s.distance,
+      targetX: s.camTargetX,
+      targetY: s.camTargetY,
+      targetZ: s.camTargetZ
+    };
     const hit = pickSquareInStack3D(
       sx,
       sy,
       rect.width,
       rect.height,
-      this.app.stack3d,
+      liveCam,
       entries,
       this.isBoardFlipped()
     );
@@ -752,9 +768,15 @@ export class StackRenderer3D {
         projectPoint3D({ x: cx - framePad, y: framePad, z: zBot }, basis, W, H, focal)
       ];
 
-      // Ambient shadow cast on layer below
-      if (entry.indexInChain > 0) {
-        const shadowZ = z - s.layerSpacing + 1;
+      // Ambient shadow cast only onto an actual board layer directly below in the same column
+      const boardBelow = entries.find(
+        (other) =>
+          other !== entry &&
+          Math.abs(other.centerX - cx) < 1 &&
+          Math.abs(other.z - (z - s.layerSpacing)) < 1.5
+      );
+      if (boardBelow) {
+        const shadowZ = boardBelow.z + 1;
         const sh = [
           projectPoint3D({ x: cx - STACK_HALF, y: -STACK_HALF, z: shadowZ }, basis, W, H, focal),
           projectPoint3D({ x: cx + STACK_HALF, y: -STACK_HALF, z: shadowZ }, basis, W, H, focal),
@@ -982,7 +1004,9 @@ export class StackRenderer3D {
       originPt.z += 6;
 
       // Subtle axis anchor corridor line along same-square stack
-      const sameColEntries = entries.filter((e) => Math.abs(e.centerX - selEntry.centerX) < 1 && e.key !== selEntry.key);
+      const sameColEntries = entries.filter(
+        (e) => Math.abs(e.centerX - selEntry.centerX) < 1 && e.board.key !== selEntry.board.key
+      );
       if (sameColEntries.length > 0) {
         const lowE = sameColEntries.reduce((m, e) => (e.z < m.z ? e : m), selEntry);
         const hiE = sameColEntries.reduce((m, e) => (e.z > m.z ? e : m), selEntry);
