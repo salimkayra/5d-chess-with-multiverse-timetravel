@@ -67,7 +67,7 @@ Click **`STYLE: 8-BIT`** in the top bar (or pick a card inside **MODES**) to tra
 
 ## Authentic 5D Chess Mechanics & Normal Chess Mode
 
-Switch in **1 click** between **5D Chess** and **Normal Chess (Classic 2D)** using the **`MODE:5D CHESS` / `MODE:NORMAL`** toggle button in the top bar (or press **`M`**), or pick from **4 variants** inside **MODES** (also supported in Friends Challenges, Multiplayer rooms, and all 5 AI tiers):
+Switch in **1 click** between **5D Chess** and **Normal Chess (Classic 2D)** using the **`[ 5D CHESS | 2D CHESS ]`** segmented toggle in the top bar (or press **`M`**), or pick from **4 variants** inside **MODES** (clicking any variant switches the active board live—and all 4 variants work in 2P, AI, Friends Challenges, and Multiplayer rooms):
 - **Normal Chess (Classic 2D):** Single centered 8×8 chessboard with classic chess rules—strictly 2D movement, legal check/pin filtering, castling (`O-O` / `O-O-O`), En Passant, pawn promotion, checkmate/stalemate, match clocks, undo, and all 3 graphic styles—with no time travel or multiverse clutter.
 - **Standard 5D (8×8):** Classic chess pieces generalized across 4D coordinates `(X, Y, T, L)`.
 - **5D Fairy (Unicorns & Dragons):** Replaces c/f Bishops with authentic 5D fairy pieces:
@@ -118,7 +118,13 @@ Play as White or Black in any variant against 5 rated AI tiers:
 4. **Lv.4 Chronomancer (1680 Elo)** — Hunts historical Kings & 4D timeline forks
 5. **Lv.5 Overlord (1980 Elo)** — Multi-board beam search & lethal chrono-snipes
 
-### 6. Interactive Tutorial & 5D Tactical Puzzles (`TUTORIAL`)
+### 6. Interactive Chess Openings Guide & Live Cheatsheet (`OPENINGS` / Press `O`)
+- **63 Verified Openings Across Every Major ECO Family:** Covers `1. e4` Open Games (Italian, Fried Liver, Ruy Lopez, Scotch, Vienna, King's Gambit, Petroff, Evans Gambit...), `1. e4` Semi-Open (Sicilian Najdorf/Dragon/Alapin/Closed/Rossolimo, French, Caro-Kann, Scandinavian, Pirc, Alekhine...), `1. d4` & Indian Defenses (QGD, QGA, Slav, Semi-Slav, London, King's Indian, Nimzo-Indian, QID, Bogo-Indian, Grünfeld, Benoni, Catalan, Dutch, Colle, Trompowsky...), Flank Openings (English, Réti, KIA, Bird, Larsen, Polish), Famous Gambits & Traps (Scholar's Mate + Refutation, Smith-Morra, Stafford, Englund, Budapest, Benko, Danish, Halloween, Blackmar-Diemer), plus **5D Chess Opening Setups** (Anti-Snipe Castling, Time-Corridor Shield, Quantum Knight Outposts, Fairy Fianchetto).
+- **Interactive Mini-Board & Move Stepper:** Step move-by-move (`|<`, `<`, `>`, `>|`, Arrow keys, or click any move chip) with theme-aware pieces (`8-Bit`, `Realistic`, `Sketch`), move explanations, White/Black plans, and key trap warnings.
+- **At-a-Glance Master Cheatsheet Tab:** Includes the 5 Golden Opening Rules, an *"If Opponent Plays X → Play Y"* instant response matrix, and a clickable 63-row master reference table.
+- **1-Click Practice & Live In-Game Opening Detector:** Click **`PLAY IN 2D`** or **`PLAY IN 5D`** to load any opening directly onto the live board (with full `UNDO TURN` history), while the top-left **BOOK** bar automatically identifies your opening live as you play and suggests book replies!
+
+### 7. Interactive Tutorial & 5D Tactical Puzzles (`TUTORIAL`)
 - **5-Tab Rulebook:** Multiverse Grid, 4D Pieces, The Present & +1 Rule, Past Checks, and 5D Fairy Pieces & Modes
 - **5 Hands-On Guided Lessons:** Spatial Moves, Time-Travel Branching, Parallel Cross-Timeline Jumps, Past-King Chrono Snipes, and 5D Fairy Unicorn 3-Axis Snipes
 - **4 Curated 5D Puzzles:** *#1 Chrono Snipe*, *#2 Parallel Assault*, *#3 Quantum Knight*, and *#4 Reversal of Fate (Softmate Escape)*
@@ -130,7 +136,8 @@ Play as White or Black in any variant against 5 rated AI tiers:
 | Action | Control |
 | --- | --- |
 | Select piece / play move | Left-click or tap square in 2D Grid or 3D Stack (or click 4D jump chips in inspector) |
-| Switch Normal Chess &harr; 5D Chess | **`M`** or **`MODE:5D CHESS / MODE:NORMAL`** button |
+| Switch Normal 2D Chess &harr; 5D Chess | **`M`** or **`[ 5D CHESS \| 2D CHESS ]`** top-bar toggle |
+| Open Chess Openings Guide &amp; Cheatsheet | **`O`** or **`OPENINGS`** button |
 | Toggle 2D Grid / 3D Timeline Stack | **`V`** or **`VIEW:2D GRID / 3D STACK`** button |
 | Toggle 3D History View (all timelines) | **`H`** or **`3D HISTORY`** button |
 | Toggle 3D Parallel View (all multiverses) | **`P`** or **`3D PARALLEL`** button |
