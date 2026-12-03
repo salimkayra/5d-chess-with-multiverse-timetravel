@@ -24,10 +24,10 @@
         <canvas id="logoSprite" width="32" height="32" class="w-6 h-6 pixelated"></canvas>
       </div>
       <div>
-        <h1 class="font-pixel text-[9px] sm:text-[11px] text-cyan-300 tracking-wider leading-tight">5D CHESS MULTIVERSE</h1>
+        <h1 id="hudBrandTitle" class="font-pixel text-[9px] sm:text-[11px] text-cyan-300 tracking-wider leading-tight">5D CHESS MULTIVERSE</h1>
         <div class="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm leading-none mt-0.5">
           <span id="hudModeBadge" class="px-1.5 py-0.5 rounded bg-emerald-900/90 border border-emerald-400 text-emerald-200 font-bold">2P PASS &amp; PLAY</span>
-          <span id="hudVariantBadge" class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-500 text-amber-200 text-xs">STANDARD</span>
+          <span id="hudVariantBadge" class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-500 text-amber-200 text-xs">STANDARD 5D</span>
           <span id="hudBoundsText" class="text-slate-300 hidden xl:inline">ACTIVE: [L0..L0]</span>
           <span id="hudPlayableCount" class="text-cyan-300">PLAYABLE: 1</span>
         </div>
@@ -44,15 +44,18 @@
         <span id="hudClockW" class="px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-400 text-amber-200 font-bold">10:00</span>
         <span id="hudClockB" class="px-1.5 py-0.5 rounded bg-cyan-950/90 border border-cyan-400 text-cyan-200 font-bold">10:00</span>
       </div>
-      <div class="h-4 w-[2px] bg-slate-600/80 hidden sm:block"></div>
-      <div class="hidden sm:flex items-center gap-1.5 text-sm">
+      <div id="hudPresentDivider" class="h-4 w-[2px] bg-slate-600/80 hidden sm:block"></div>
+      <div id="hudPresentWrap" class="hidden sm:flex items-center gap-1.5 text-sm">
         <span class="text-emerald-300 font-bold">PRESENT:</span>
         <span id="hudPresentText" class="font-pixel text-[9px] text-emerald-200">T1-W</span>
       </div>
     </div>
 
-    <!-- Graphic Style, 3D Stack View, Social, Multiplayer, Ergonomics & Mode Controls -->
+    <!-- Rules Mode Toggle, Graphic Style, 3D Stack View, Social, Multiplayer, Ergonomics & Mode Controls -->
     <div class="flex flex-wrap items-center gap-1.5">
+      <button id="btnChessRulesMode" class="retro-btn bg-indigo-800 text-cyan-100 border-cyan-300 px-2.5 py-1.5 text-[8px] font-bold" title="Switch between 5D Chess and Normal Classic 2D Chess [M]">
+        MODE:5D CHESS
+      </button>
       <button id="btnViewMode" class="retro-btn bg-cyan-800 text-cyan-100 border-cyan-300 px-2 py-1.5 text-[8px]" title="Toggle between 2D Multiverse Grid and 3D Timeline Stack Render [V]">
         VIEW:2D GRID
       </button>
@@ -332,7 +335,7 @@
       <div class="mt-1.5 text-xs sm:text-sm text-slate-200 flex items-center justify-between">
         <span id="selectedMoveSummary">Spatial: 0 | History: 0 | Parallel: 0</span>
       </div>
-      <div class="mt-1.5 grid grid-cols-3 gap-1">
+      <div id="selViewButtonsRow" class="mt-1.5 grid grid-cols-3 gap-1">
         <button id="btnSelHistoryView" class="px-1.5 py-1 rounded bg-fuchsia-950 hover:bg-fuchsia-900 border border-fuchsia-400 text-[11px] text-fuchsia-200 font-bold" title="3D History View: ALL timelines rising through Time [H]">
           3D HIST [H]
         </button>
@@ -366,8 +369,10 @@
       </div>
       <div class="hidden lg:flex items-center gap-3 retro-panel px-2.5 py-1 text-xs text-slate-200">
         <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 inline-block rounded-sm" style="background:#39ff14;box-shadow:0 0 6px #39ff14"></i>Normal (X/Y)</span>
-        <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 inline-block rounded-sm" style="background:#d500ff;box-shadow:0 0 6px #d500ff"></i>Time (T)</span>
-        <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 inline-block rounded-sm" style="background:#00d4ff;box-shadow:0 0 6px #00d4ff"></i>Multiverse (L)</span>
+        <span id="legend5DAxes" class="flex items-center gap-3">
+          <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 inline-block rounded-sm" style="background:#d500ff;box-shadow:0 0 6px #d500ff"></i>Time (T)</span>
+          <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 inline-block rounded-sm" style="background:#00d4ff;box-shadow:0 0 6px #00d4ff"></i>Multiverse (L)</span>
+        </span>
         <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 inline-block bg-rose-500 rounded-sm"></i>King Check</span>
       </div>
     </div>
@@ -437,12 +442,13 @@
           </div>
         </div>
 
-        <!-- 5D Variant & Match Clock Settings -->
+        <!-- Chess Rules Mode, Variant & Match Clock Settings -->
         <div class="p-3 rounded-lg bg-slate-900/70 border border-slate-700 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <div class="font-pixel text-[9px] text-cyan-300 mb-1.5">5D CHESS VARIANT</div>
+            <div class="font-pixel text-[9px] text-cyan-300 mb-1.5">CHESS RULES MODE &amp; VARIANT</div>
             <div class="flex flex-wrap gap-1.5">
-              <button data-variant="standard" class="variant-pick-btn px-2.5 py-1 rounded bg-emerald-800 text-white border border-emerald-400 text-xs sm:text-sm font-bold">STANDARD 8&times;8</button>
+              <button data-variant="classic" class="variant-pick-btn px-2.5 py-1 rounded bg-slate-800 text-slate-200 border border-slate-600 text-xs sm:text-sm">NORMAL CHESS (CLASSIC 2D)</button>
+              <button data-variant="standard" class="variant-pick-btn px-2.5 py-1 rounded bg-emerald-800 text-white border border-emerald-400 text-xs sm:text-sm font-bold">STANDARD 5D (8&times;8)</button>
               <button data-variant="fairy" class="variant-pick-btn px-2.5 py-1 rounded bg-slate-800 text-slate-200 border border-slate-600 text-xs sm:text-sm">5D FAIRY (UNICORN + DRAGON)</button>
               <button data-variant="branched" class="variant-pick-btn px-2.5 py-1 rounded bg-slate-800 text-slate-200 border border-slate-600 text-xs sm:text-sm">TIMELINE DUEL (PRE-BRANCHED)</button>
             </div>
@@ -701,7 +707,8 @@
               </div>
               <div class="grid grid-cols-2 gap-2">
                 <select id="selectChallengeVariant" class="px-2 py-1.5 rounded bg-slate-800 border border-slate-600 text-slate-100 text-xs sm:text-sm">
-                  <option value="standard">Standard 8x8</option>
+                  <option value="classic">Normal Chess (Classic 2D)</option>
+                  <option value="standard" selected>Standard 5D (8x8)</option>
                   <option value="fairy">5D Fairy (Unicorns &amp; Dragons)</option>
                   <option value="branched">Timeline Duel (Pre-Branched)</option>
                 </select>
@@ -748,7 +755,8 @@
               <div class="text-xs font-bold text-emerald-300">HOST A NEW ROOM</div>
               <div class="grid grid-cols-2 gap-1.5">
                 <select id="selectMpVariant" class="px-2 py-1 rounded bg-slate-800 border border-slate-600 text-xs text-slate-100">
-                  <option value="standard">Standard 8x8</option>
+                  <option value="classic">Normal Chess (2D)</option>
+                  <option value="standard" selected>Standard 5D (8x8)</option>
                   <option value="fairy">5D Fairy</option>
                   <option value="branched">Timeline Duel</option>
                 </select>

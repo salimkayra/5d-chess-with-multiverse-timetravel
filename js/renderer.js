@@ -117,6 +117,22 @@ export class MultiverseRenderer {
   focusCameraOnPresent(immediate = false, adjustZoom = false) {
     if (!this.app.mv) return;
     const layout = this.getActiveLayout();
+
+    if (layout.isClassic || this.app.mv.isClassicMode()) {
+      const rect = this.canvas.parentElement.getBoundingClientRect();
+      const tz = adjustZoom || immediate
+        ? Math.max(0.95, Math.min(2.8, Math.min(rect.width, rect.height) / (BOARD_PX + 76)))
+        : this.app.targetZoom;
+      if (immediate) {
+        this.setCameraImmediate(0, 0, tz);
+      } else {
+        this.app.targetCamX = 0;
+        this.app.targetCamY = 0;
+        this.app.targetZoom = tz;
+      }
+      return;
+    }
+
     if (layout.mode === 'history' || layout.mode === 'parallel') {
       this.fitEntireMultiverse(immediate);
       return;
@@ -158,6 +174,10 @@ export class MultiverseRenderer {
   fitEntireMultiverse(immediate = false) {
     if (!this.app.mv || this.app.mv.boards.size === 0) return;
     const layout = this.getActiveLayout();
+    if (layout.isClassic || this.app.mv.isClassicMode()) {
+      this.focusCameraOnPresent(immediate, true);
+      return;
+    }
     const { minX, maxX, minY, maxY } = layout.bounds;
 
     const rect = this.canvas.parentElement.getBoundingClientRect();
@@ -358,47 +378,51 @@ export class MultiverseRenderer {
     // 1. Theme Backdrop Pattern (Stars / Paper Drafting Grid)
     this.drawWorldBackdrop(W, H, theme);
 
-    // 2. Timeline Horizontal Tracks & Left Badges (grouped from active layout)
-    const rowsByL = new Map();
-    for (const entry of layout.entries) {
-      if (!rowsByL.has(entry.board.l)) rowsByL.set(entry.board.l, []);
-      rowsByL.get(entry.board.l).push(entry);
-    }
-    const visibleTimelines = Array.from(rowsByL.keys()).sort((a, b) => b - a);
-    for (const l of visibleTimelines) {
-      const rowEntries = rowsByL.get(l).sort((a, b) => a.wx - b.wx);
-      if (rowEntries.length === 0) continue;
-      const firstE = rowEntries[0];
-      const lastE = rowEntries[rowEntries.length - 1];
-      const isActive = app.mv.isTimelineActive(l);
-      const rowCenterY = firstE.wy + BOARD_PX / 2;
+    const isClassic = Boolean(layout.isClassic || app.mv.isClassicMode());
 
-      ctx.fillStyle = isActive ? theme.trackActiveFill : theme.trackInactiveFill;
-      ctx.fillRect(firstE.wx - 24, firstE.wy - 14, lastE.wx - firstE.wx + BOARD_PX + 48, BOARD_PX + 28);
+    // 2. Timeline Horizontal Tracks & Left Badges (5D Multiverse views only)
+    if (!isClassic) {
+      const rowsByL = new Map();
+      for (const entry of layout.entries) {
+        if (!rowsByL.has(entry.board.l)) rowsByL.set(entry.board.l, []);
+        rowsByL.get(entry.board.l).push(entry);
+      }
+      const visibleTimelines = Array.from(rowsByL.keys()).sort((a, b) => b - a);
+      for (const l of visibleTimelines) {
+        const rowEntries = rowsByL.get(l).sort((a, b) => a.wx - b.wx);
+        if (rowEntries.length === 0) continue;
+        const firstE = rowEntries[0];
+        const lastE = rowEntries[rowEntries.length - 1];
+        const isActive = app.mv.isTimelineActive(l);
+        const rowCenterY = firstE.wy + BOARD_PX / 2;
 
-      ctx.strokeStyle = isActive ? theme.trackActiveStroke : theme.trackInactiveStroke;
-      ctx.lineWidth = theme.sketchWobble ? 3 : 6;
-      ctx.beginPath();
-      ctx.moveTo(firstE.wx, rowCenterY);
-      ctx.lineTo(lastE.wx + BOARD_PX, rowCenterY);
-      ctx.stroke();
+        ctx.fillStyle = isActive ? theme.trackActiveFill : theme.trackInactiveFill;
+        ctx.fillRect(firstE.wx - 24, firstE.wy - 14, lastE.wx - firstE.wx + BOARD_PX + 48, BOARD_PX + 28);
 
-      // Timeline Badge
-      ctx.fillStyle = isActive ? theme.badgeActiveBg : theme.badgeInactiveBg;
-      ctx.strokeStyle = l > 0 ? theme.badgeWhiteBorder : l < 0 ? theme.badgeBlackBorder : theme.badgeOriginBorder;
-      if (!isActive) ctx.strokeStyle = theme.badgeInactiveBorder;
-      ctx.lineWidth = 2.5;
-      ctx.fillRect(firstE.wx - 84, rowCenterY - 22, 70, 44);
-      ctx.strokeRect(firstE.wx - 84, rowCenterY - 22, 70, 44);
+        ctx.strokeStyle = isActive ? theme.trackActiveStroke : theme.trackInactiveStroke;
+        ctx.lineWidth = theme.sketchWobble ? 3 : 6;
+        ctx.beginPath();
+        ctx.moveTo(firstE.wx, rowCenterY);
+        ctx.lineTo(lastE.wx + BOARD_PX, rowCenterY);
+        ctx.stroke();
 
-      ctx.fillStyle = isActive ? theme.badgeActiveText : theme.badgeInactiveText;
-      ctx.font = theme.fontTitle;
-      ctx.textAlign = 'center';
-      ctx.fillText(formatTimeline(l), firstE.wx - 49, rowCenterY - 2);
+        // Timeline Badge
+        ctx.fillStyle = isActive ? theme.badgeActiveBg : theme.badgeInactiveBg;
+        ctx.strokeStyle = l > 0 ? theme.badgeWhiteBorder : l < 0 ? theme.badgeBlackBorder : theme.badgeOriginBorder;
+        if (!isActive) ctx.strokeStyle = theme.badgeInactiveBorder;
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(firstE.wx - 84, rowCenterY - 22, 70, 44);
+        ctx.strokeRect(firstE.wx - 84, rowCenterY - 22, 70, 44);
 
-      ctx.font = theme.fontSub;
-      ctx.fillStyle = isActive ? theme.badgeStatusActive : theme.badgeStatusOptional;
-      ctx.fillText(isActive ? 'ACTIVE' : 'OPTIONAL', firstE.wx - 49, rowCenterY + 14);
+        ctx.fillStyle = isActive ? theme.badgeActiveText : theme.badgeInactiveText;
+        ctx.font = theme.fontTitle;
+        ctx.textAlign = 'center';
+        ctx.fillText(formatTimeline(l), firstE.wx - 49, rowCenterY - 2);
+
+        ctx.font = theme.fontSub;
+        ctx.fillStyle = isActive ? theme.badgeStatusActive : theme.badgeStatusOptional;
+        ctx.fillText(isActive ? 'ACTIVE' : 'OPTIONAL', firstE.wx - 49, rowCenterY + 14);
+      }
     }
 
     // Parallel View vertical timeline-stack rails & turn column headers
@@ -561,23 +585,39 @@ export class MultiverseRenderer {
 
       // Board Top Header
       ctx.font = theme.fontSub;
-      ctx.textAlign = 'left';
-      ctx.fillStyle =
-        board.isPlayable && !isFutureLocked
-          ? board.color === 'w'
+      if (isClassic) {
+        const inCheck = app.currentThreats && app.currentThreats.length > 0;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = inCheck
+          ? theme.checkBoxColor
+          : board.color === 'w'
             ? theme.boardHeaderWhite
-            : theme.boardHeaderBlack
-          : theme.boardHeaderHistory;
-      const stateTag = board.isPlayable
-        ? isFutureLocked
-          ? '🔒 FUTURE'
-          : isNoKingOpt
-            ? 'NO KING OPT'
-            : isCurrentActorPlayable && humanActive
-              ? '★ PLAY'
-              : 'WAIT'
-        : 'HISTORY';
-      ctx.fillText(`T${board.t}-${board.color.toUpperCase()} [${stateTag}]`, wx, wy - 9);
+            : theme.boardHeaderBlack;
+        const sideLbl = board.color === 'w' ? 'WHITE' : 'BLACK';
+        ctx.fillText(
+          inCheck ? `CHECK! • TURN ${board.t} • ${sideLbl}` : `NORMAL CHESS • TURN ${board.t} • ${sideLbl} TO MOVE`,
+          wx + BOARD_PX / 2,
+          wy - 10
+        );
+      } else {
+        ctx.textAlign = 'left';
+        ctx.fillStyle =
+          board.isPlayable && !isFutureLocked
+            ? board.color === 'w'
+              ? theme.boardHeaderWhite
+              : theme.boardHeaderBlack
+            : theme.boardHeaderHistory;
+        const stateTag = board.isPlayable
+          ? isFutureLocked
+            ? '🔒 FUTURE'
+            : isNoKingOpt
+              ? 'NO KING OPT'
+              : isCurrentActorPlayable && humanActive
+                ? '★ PLAY'
+                : 'WAIT'
+          : 'HISTORY';
+        ctx.fillText(`T${board.t}-${board.color.toUpperCase()} [${stateTag}]`, wx, wy - 9);
+      }
 
       // Neon Axis Target Beacon Badge on distant reachable boards (Purple = TIME, Blue = MULTIVERSE)
       if (boardMoves.length > 0 && (!app.selected || app.selected.key !== board.key)) {
@@ -784,10 +824,19 @@ export class MultiverseRenderer {
             : arr.kind === 'parallel'
               ? theme.parallelColor
               : theme.spatialColor;
-        if (arr.kind !== 'spatial' || arr.staged) {
+        if (isClassic || arr.kind !== 'spatial' || arr.staged) {
           ctx.save();
-          ctx.globalAlpha = arr.staged ? 0.95 : 0.52;
-          this.drawPixelArrow(p1.cx, p1.cy, p2.cx, p2.cy, col, arr.staged ? 3.2 : 2.2, false, arr.kind !== 'spatial');
+          ctx.globalAlpha = arr.staged ? 0.95 : 0.48;
+          this.drawPixelArrow(
+            p1.cx,
+            p1.cy,
+            p2.cx,
+            p2.cy,
+            col,
+            arr.staged ? 3.2 : 2.5,
+            false,
+            arr.kind !== 'spatial'
+          );
           ctx.restore();
         }
       }
