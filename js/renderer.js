@@ -114,11 +114,17 @@ export class MultiverseRenderer {
     this.app.targetZoom = Math.max(0.95, Math.min(1.4, this.app.targetZoom));
   }
 
+  isClassicActive() {
+    const mv = this.app.mv;
+    if (!mv) return false;
+    return typeof mv.isClassicMode === 'function' ? mv.isClassicMode() : mv.variant === 'classic';
+  }
+
   focusCameraOnPresent(immediate = false, adjustZoom = false) {
     if (!this.app.mv) return;
     const layout = this.getActiveLayout();
 
-    if (layout.isClassic || this.app.mv.isClassicMode()) {
+    if (layout.isClassic || this.isClassicActive()) {
       const rect = this.canvas.parentElement.getBoundingClientRect();
       const tz = adjustZoom || immediate
         ? Math.max(0.95, Math.min(2.8, Math.min(rect.width, rect.height) / (BOARD_PX + 76)))
@@ -174,7 +180,7 @@ export class MultiverseRenderer {
   fitEntireMultiverse(immediate = false) {
     if (!this.app.mv || this.app.mv.boards.size === 0) return;
     const layout = this.getActiveLayout();
-    if (layout.isClassic || this.app.mv.isClassicMode()) {
+    if (layout.isClassic || this.isClassicActive()) {
       this.focusCameraOnPresent(immediate, true);
       return;
     }
@@ -378,7 +384,7 @@ export class MultiverseRenderer {
     // 1. Theme Backdrop Pattern (Stars / Paper Drafting Grid)
     this.drawWorldBackdrop(W, H, theme);
 
-    const isClassic = Boolean(layout.isClassic || app.mv.isClassicMode());
+    const isClassic = Boolean(layout.isClassic || this.isClassicActive());
 
     // 2. Timeline Horizontal Tracks & Left Badges (5D Multiverse views only)
     if (!isClassic) {

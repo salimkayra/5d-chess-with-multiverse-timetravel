@@ -332,6 +332,11 @@ function applyTheme(themeId, persist = true) {
   }
 }
 
+function isClassicGame(mv = APP.mv) {
+  if (!mv) return APP.variant === 'classic';
+  return typeof mv.isClassicMode === 'function' ? mv.isClassicMode() : mv.variant === 'classic';
+}
+
 function setSelectedVariant(variantId) {
   APP.variant = GAME_VARIANTS[variantId] ? variantId : 'standard';
   if (APP.variant !== 'classic') {
@@ -345,31 +350,43 @@ function setSelectedVariant(variantId) {
   });
 }
 
-function toggleNormalAnd5DChess() {
-  const currentlyClassic = Boolean(APP.mv ? APP.mv.isClassicMode() : APP.variant === 'classic');
-  if (currentlyClassic) {
-    const target5D = APP.last5DVariant && APP.last5DVariant !== 'classic' ? APP.last5DVariant : 'standard';
-    setSelectedVariant(target5D);
-    if (APP.mode === 'ai') {
-      startAIMatch(APP.aiLevel);
-    } else {
-      start2PMatch(true, { variant: target5D });
+function switchChessRulesMode(targetMode, opts = {}) {
+  const keepModalOpen = Boolean(opts.keepModalOpen);
+  if (targetMode === 'classic') {
+    if (!isClassicGame()) {
+      const cur5D = APP.mv?.variant && APP.mv.variant !== 'classic'
+        ? APP.mv.variant
+        : APP.variant !== 'classic'
+          ? APP.variant
+          : 'standard';
+      APP.last5DVariant = cur5D;
     }
-  } else {
-    const cur5D = APP.mv?.variant && APP.mv.variant !== 'classic'
-      ? APP.mv.variant
-      : APP.variant !== 'classic'
-        ? APP.variant
-        : 'standard';
-    APP.last5DVariant = cur5D;
     setSelectedVariant('classic');
     setViewMode('grid2d', false);
     if (APP.mode === 'ai') {
-      startAIMatch(APP.aiLevel);
+      startAIMatch(APP.aiLevel, { keepModalOpen });
     } else {
-      start2PMatch(true, { variant: 'classic' });
+      start2PMatch(true, { variant: 'classic', keepModalOpen });
     }
+    return;
   }
+
+  const target5D =
+    opts.variant && opts.variant !== 'classic'
+      ? opts.variant
+      : APP.last5DVariant && APP.last5DVariant !== 'classic'
+        ? APP.last5DVariant
+        : 'standard';
+  setSelectedVariant(target5D);
+  if (APP.mode === 'ai') {
+    startAIMatch(APP.aiLevel, { keepModalOpen });
+  } else {
+    start2PMatch(true, { variant: target5D, keepModalOpen });
+  }
+}
+
+function toggleNormalAnd5DChess() {
+  switchChessRulesMode(isClassicGame() ? '5d' : 'classic');
 }
 
 function renderStackTimelineTabs() {
@@ -485,7 +502,7 @@ function renderSliceViewBar() {
 function setViewMode(mode, playSound = false) {
   const validModes = ['grid2d', 'history', 'parallel', 'stack3d'];
   let targetMode = validModes.includes(mode) ? mode : 'grid2d';
-  if (APP.mv && APP.mv.isClassicMode() && targetMode !== 'grid2d') {
+  if (isClassicGame() && targetMode !== 'grid2d') {
     targetMode = 'grid2d';
   }
   APP.viewMode = targetMode;
@@ -623,7 +640,7 @@ function showTurnHandoffToast(nextColor, present) {
     nextColor === 'w' ? 'border-amber-400' : 'border-cyan-400'
   }`;
   subEl.textContent =
-    APP.mv && APP.mv.isClassicMode()
+    isClassicGame()
       ? `Normal Chess • Turn ${present.t}`
       : `Present at T${present.t}-${present.color.toUpperCase()}`;
 
@@ -721,7 +738,7 @@ function refreshThreatAndHUDState() {
     modeBadge.className = 'px-1.5 py-0.5 rounded bg-fuchsia-900/90 border border-fuchsia-400 text-fuchsia-200 font-bold';
   }
 
-  const isClassic = APP.mv.isClassicMode();
+  const isClassic = isClassicGame();
   const varInfo = GAME_VARIANTS[APP.mv.variant || APP.variant] || GAME_VARIANTS.standard;
   document.getElementById('hudBrandTitle').textContent = isClassic ? 'NORMAL CHESS (2D)' : '5D CHESS MULTIVERSE';
   document.getElementById('hudVariantBadge').textContent = varInfo.shortLabel;
@@ -732,15 +749,25 @@ function refreshThreatAndHUDState() {
   if (futureLockedCount > 0) hudParts.push(`${futureLockedCount} FUTURE`);
   document.getElementById('hudPlayableCount').textContent = hudParts.join(' • ');
 
-  // Sync Normal Chess <-> 5D Chess mode button & hide 5D-only chrome during Normal Chess
-  const rulesBtn = document.getElementById('btnChessRulesMode');
-  rulesBtn.textContent = isClassic ? 'MODE:NORMAL' : 'MODE:5D CHESS';
-  rulesBtn.className = isClassic
-    ? 'retro-btn bg-amber-600 text-slate-950 border-amber-300 px-2.5 py-1.5 text-[8px] font-bold'
-    : 'retro-btn bg-indigo-800 text-cyan-100 border-cyan-300 px-2.5 py-1.5 text-[8px] font-bold';
-  rulesBtn.title = isClassic
-    ? 'Playing Normal Classic 2D Chess — click to switch to 5D Multiverse Chess [M]'
-    : 'Playing 5D Multiverse Chess — click to switch to Normal Classic 2D Chess [M]';
+  // Sync [ 5D CHESS | 2D CHESS ] segmented switcher & hide 5D-only chrome during Normal Chess
+  const btnMode5D = document.getElementById('btnMode5D');
+  const btnMode2D = document.getElementById('btnMode2D');
+  const modeWrap = document.getElementById('rulesModeSwitch');
+  if (btnMode5D && btnMode2D) {
+    btnMode5D.className = !isClassic
+      ? 'px-2 py-1 rounded text-[8px] font-pixel font-bold bg-indigo-600 text-white cursor-pointer transition-colors'
+      : 'px-2 py-1 rounded text-[8px] font-pixel text-slate-400 hover:text-white cursor-pointer transition-colors';
+    btnMode2D.className = isClassic
+      ? 'px-2 py-1 rounded text-[8px] font-pixel font-bold bg-amber-500 text-slate-950 cursor-pointer transition-colors'
+      : 'px-2 py-1 rounded text-[8px] font-pixel text-slate-400 hover:text-white cursor-pointer transition-colors';
+    btnMode5D.setAttribute('aria-pressed', String(!isClassic));
+    btnMode2D.setAttribute('aria-pressed', String(isClassic));
+  }
+  if (modeWrap) {
+    modeWrap.className = isClassic
+      ? 'inline-flex items-center rounded-md border-2 border-amber-400 bg-slate-950 p-0.5 shrink-0'
+      : 'inline-flex items-center rounded-md border-2 border-cyan-400 bg-slate-950 p-0.5 shrink-0';
+  }
 
   document.getElementById('btnViewMode').classList.toggle('hidden', isClassic);
   document.getElementById('btnHistoryView').classList.toggle('hidden', isClassic);
@@ -879,7 +906,7 @@ function updateSelectionOverlay() {
   pTitle.textContent = `${p.color === 'w' ? 'WHITE' : 'BLACK'} ${PIECE_NAMES[p.type]}`;
   pTitle.className = p.color === 'w' ? 'font-pixel text-[9px] text-amber-300' : 'font-pixel text-[9px] text-cyan-300';
 
-  const isClassic = APP.mv.isClassicMode();
+  const isClassic = isClassicGame();
   document.getElementById('selectedPieceCoords').textContent = isClassic
     ? `Normal Chess • Turn ${b.t} • ${squareName(APP.selected.x, APP.selected.y)}`
     : `${formatTimeline(b.l)} • T${b.t}-${b.color.toUpperCase()} • ${squareName(APP.selected.x, APP.selected.y)}`;
@@ -1032,7 +1059,7 @@ function selectSquareOnBoard(board, x, y) {
         APP.selected = null;
       } else {
         const moves = generatePieceMovesFromBoard(APP.mv, board, x, y, true, {
-          filterChecks: APP.mv.isClassicMode()
+          filterChecks: isClassicGame()
         });
         APP.selected = {
           l: board.l,
@@ -1100,7 +1127,7 @@ function handleMoveChoice(move) {
 
 function executeStagedMove(move) {
   APP.stagedHistory.push(APP.mv.clone());
-  APP.stagedNotations.push(formatMoveNotation(move, APP.mv.isClassicMode()));
+  APP.stagedNotations.push(formatMoveNotation(move, isClassicGame()));
   applyMoveToMultiverse(APP.mv, move, true);
   APP.selected = null;
   APP.hoveredMove = null;
@@ -1366,7 +1393,7 @@ async function commitSubmitTurn() {
     const winnerLabel = APP.playerNames[winnerColor] || (winnerColor === 'w' ? 'WHITE' : 'BLACK');
     SFX.play('win');
 
-    const isClassicMode = APP.mv.isClassicMode();
+    const isClassicMode = isClassicGame();
     if (APP.mode === 'puzzle') {
       showGameOver(
         'PUZZLE SOLVED!',
@@ -1419,7 +1446,7 @@ async function commitSubmitTurn() {
   if (APP.mode === '2p' && APP.privacyCurtain) {
     const nextName = APP.playerNames[APP.mv.activePlayer];
     document.getElementById('privacyTurnTitle').textContent = `PASS DEVICE TO ${nextName.toUpperCase()}`;
-    document.getElementById('privacyTurnSub').textContent = APP.mv.isClassicMode()
+    document.getElementById('privacyTurnSub').textContent = isClassicGame()
       ? `Normal Chess • Turn ${present.t}. Click when ready!`
       : `Present is now at T${present.t}-${present.color.toUpperCase()}. Click when ready!`;
     document.getElementById('privacyOverlay').classList.remove('hidden');
@@ -1458,7 +1485,7 @@ function runAITurn() {
       SFX.play('win');
       const humanColor = APP.aiColor === 'w' ? 'b' : 'w';
       recordOutcomeIfApplicable(humanColor);
-      const isClassicMode = APP.mv.isClassicMode();
+      const isClassicMode = isClassicGame();
       showGameOver(
         isClassicMode ? 'CHECKMATE' : '5D MULTIVERSE CHECKMATE',
         `${(APP.playerNames[humanColor] || 'PLAYER').toUpperCase()} DEFEATS THE AI!`,
@@ -1475,7 +1502,7 @@ function runAITurn() {
       if (idx < aiMoves.length) {
         const m = aiMoves[idx++];
         APP.stagedHistory.push(APP.mv.clone());
-        APP.stagedNotations.push(formatMoveNotation(m, APP.mv.isClassicMode()));
+        APP.stagedNotations.push(formatMoveNotation(m, isClassicGame()));
         applyMoveToMultiverse(APP.mv, m, true);
         if (m.isBranch) SFX.play('branch');
         else if (m.isParallel) SFX.play('jump');
@@ -1546,21 +1573,21 @@ function start2PMatch(playSound = true, options = {}) {
 
   document.getElementById('scenarioBanner').classList.add('hidden');
   document.getElementById('mpRoomPanel').classList.add('hidden');
-  hideAllModals();
+  if (!options.keepModalOpen) hideAllModals();
 
-  if (APP.mv.isClassicMode() && APP.viewMode !== 'grid2d') {
+  if (isClassicGame() && APP.viewMode !== 'grid2d') {
     setViewMode('grid2d', false);
   }
   updateSelectionOverlay();
   refreshThreatAndHUDState();
-  if (APP.mv.isClassicMode()) renderer.focusCameraOnPresent(true, true);
+  if (isClassicGame()) renderer.focusCameraOnPresent(true, true);
   else if (is3DViewMode() && renderer3d) renderer3d.resetCamera(true, true);
   else if (variant === 'branched') renderer.fitEntireMultiverse(true);
   else renderer.setCameraImmediate(BOARD_PX / 2, 0, 1.28);
   if (playSound) SFX.play('submit');
 }
 
-function startAIMatch(aiLevel = 2) {
+function startAIMatch(aiLevel = 2, options = {}) {
   if (mp && mp.transport !== 'none') mp.disconnect();
   resetMatchState();
   APP.mode = 'ai';
@@ -1579,14 +1606,14 @@ function startAIMatch(aiLevel = 2) {
 
   document.getElementById('scenarioBanner').classList.add('hidden');
   document.getElementById('mpRoomPanel').classList.add('hidden');
-  hideAllModals();
+  if (!options.keepModalOpen) hideAllModals();
 
-  if (APP.mv.isClassicMode() && APP.viewMode !== 'grid2d') {
+  if (isClassicGame() && APP.viewMode !== 'grid2d') {
     setViewMode('grid2d', false);
   }
   updateSelectionOverlay();
   refreshThreatAndHUDState();
-  if (APP.mv.isClassicMode()) renderer.focusCameraOnPresent(true, true);
+  if (isClassicGame()) renderer.focusCameraOnPresent(true, true);
   else if (is3DViewMode() && renderer3d) renderer3d.resetCamera(true, true);
   else if (APP.variant === 'branched') renderer.fitEntireMultiverse(true);
   else renderer.setCameraImmediate(BOARD_PX / 2, 0, 1.28);
@@ -1610,7 +1637,7 @@ function enterMultiplayerMatch(initialMv, variant) {
   document.getElementById('moveLogDrawer').classList.remove('hidden');
   hideAllModals();
 
-  if (APP.mv.isClassicMode() && APP.viewMode !== 'grid2d') {
+  if (isClassicGame() && APP.viewMode !== 'grid2d') {
     setViewMode('grid2d', false);
   }
   updateSelectionOverlay();
@@ -2380,7 +2407,7 @@ function runAdminAiVsAiStep() {
       if (idx < aiMoves.length) {
         const m = aiMoves[idx++];
         APP.stagedHistory.push(APP.mv.clone());
-        APP.stagedNotations.push(formatMoveNotation(m));
+        APP.stagedNotations.push(formatMoveNotation(m, isClassicGame()));
         applyMoveToMultiverse(APP.mv, m, true);
         if (m.isBranch) SFX.play('branch');
         else if (m.isParallel) SFX.play('jump');
@@ -2580,9 +2607,12 @@ function bindCanvasEvents(canvas) {
 }
 
 function bindUIControls() {
-  // 1-Click Switcher: 5D Multiverse Chess <-> Normal Classic 2D Chess
-  document.getElementById('btnChessRulesMode').onclick = () => {
-    toggleNormalAnd5DChess();
+  // Explicit 2-Pill Segmented Switcher: 5D Multiverse Chess <-> Normal Classic 2D Chess
+  document.getElementById('btnMode5D').onclick = () => {
+    switchChessRulesMode('5d');
+  };
+  document.getElementById('btnMode2D').onclick = () => {
+    switchChessRulesMode('classic');
   };
 
   // 2D Grid <-> History View <-> Parallel View <-> 3D Timeline Stack Switchers
@@ -2660,11 +2690,15 @@ function bindUIControls() {
     };
   });
 
-  // Variant Picker
+  // Variant Picker — immediately switches active board mode live (keeping modal open for optional AI/clock selection)
   document.querySelectorAll('.variant-pick-btn').forEach((btn) => {
     btn.onclick = () => {
-      setSelectedVariant(btn.dataset.variant);
-      SFX.play('select');
+      const v = btn.dataset.variant;
+      if (v === 'classic') {
+        switchChessRulesMode('classic', { keepModalOpen: true });
+      } else {
+        switchChessRulesMode('5d', { variant: v, keepModalOpen: true });
+      }
     };
   });
 

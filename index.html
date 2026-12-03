@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Cinzel:wght@600;700&family=Inter:wght@400;600;700&family=Patrick+Hand&family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css" />
+  <link rel="stylesheet" href="./css/styles.css?v=20261203" />
 </head>
 <body data-theme="8bit" class="flex flex-col h-full w-full scanlines">
 
@@ -53,9 +53,14 @@
 
     <!-- Rules Mode Toggle, Graphic Style, 3D Stack View, Social, Multiplayer, Ergonomics & Mode Controls -->
     <div class="flex flex-wrap items-center gap-1.5">
-      <button id="btnChessRulesMode" class="retro-btn bg-indigo-800 text-cyan-100 border-cyan-300 px-2.5 py-1.5 text-[8px] font-bold" title="Switch between 5D Chess and Normal Classic 2D Chess [M]">
-        MODE:5D CHESS
-      </button>
+      <div id="rulesModeSwitch" class="inline-flex items-center rounded-md border-2 border-cyan-400 bg-slate-950 p-0.5 shrink-0" role="group" aria-label="Switch between 5D Chess and Normal 2D Chess">
+        <button id="btnMode5D" type="button" class="px-2 py-1 rounded text-[8px] font-pixel font-bold bg-indigo-600 text-white cursor-pointer transition-colors" title="Switch to 5D Chess With Multiverse Time Travel [M]">
+          5D CHESS
+        </button>
+        <button id="btnMode2D" type="button" class="px-2 py-1 rounded text-[8px] font-pixel text-slate-300 hover:text-white cursor-pointer transition-colors" title="Switch to Normal Classic 2D Chess [M]">
+          2D CHESS
+        </button>
+      </div>
       <button id="btnViewMode" class="retro-btn bg-cyan-800 text-cyan-100 border-cyan-300 px-2 py-1.5 text-[8px]" title="Toggle between 2D Multiverse Grid and 3D Timeline Stack Render [V]">
         VIEW:2D GRID
       </button>
@@ -1066,6 +1071,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js"></script>
+  <script type="module" src="./js/app.js?v=20261203"></script>
 </body>
 </html>

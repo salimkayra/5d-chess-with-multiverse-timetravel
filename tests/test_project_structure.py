@@ -103,14 +103,16 @@ def test_index_html_local_assets_resolve_with_relative_paths() -> None:
     assert local_css, "index.html should load a local stylesheet"
     for href in local_css:
         assert not href.startswith("/"), f"Use relative path for GitHub Pages compatibility: {href}"
-        assert (ROOT / href).is_file(), f"Referenced stylesheet does not exist: {href}"
+        clean_href = href.split("?", 1)[0]
+        assert (ROOT / clean_href).is_file(), f"Referenced stylesheet does not exist: {href}"
 
     local_js = [(src, kind) for src, kind in inspector.scripts if not src.startswith(("http://", "https://"))]
     assert local_js, "index.html should load local ES module entrypoint"
     for src, kind in local_js:
         assert not src.startswith("/"), f"Use relative path for GitHub Pages compatibility: {src}"
         assert kind == "module", f"Local script {src} must use type='module'"
-        assert (ROOT / src).is_file(), f"Referenced script does not exist: {src}"
+        clean_src = src.split("?", 1)[0]
+        assert (ROOT / clean_src).is_file(), f"Referenced script does not exist: {src}"
 
 
 def test_all_dom_ids_referenced_in_js_exist_in_index_html() -> None:
