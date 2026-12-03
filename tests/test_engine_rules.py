@@ -1040,3 +1040,64 @@ def test_normal_classic_chess_mode_and_3d_parallel_fallback() -> None:
         assert.deepEqual([...new Set(par3dFallback.map((e) => e.l))].sort((a, b) => a - b), [0, 1]);
         """
     )
+
+
+def test_all_63_chess_openings_cheatsheet_and_live_book_detector() -> None:
+    _run_node(
+        """
+        import assert from 'node:assert/strict';
+        import {
+          CHESS_OPENINGS,
+          OPENING_CATEGORIES,
+          OPENING_CHEATSHEET_RULES,
+          buildOpeningPositionAtPly,
+          detectOpeningFromUciSequence,
+          extractUciHistoryFromMoveLog,
+          filterOpenings,
+          formatOpeningLine
+        } from './js/openings.js';
+
+        assert.equal(CHESS_OPENINGS.length, 63);
+        assert.equal(OPENING_CATEGORIES.length, 7);
+        assert.equal(OPENING_CHEATSHEET_RULES.classicGoldenRules.length, 5);
+        assert.ok(OPENING_CHEATSHEET_RULES.quickResponses.length >= 6);
+
+        const seenIds = new Set();
+        for (const op of CHESS_OPENINGS) {
+          assert.ok(!seenIds.has(op.id), 'Duplicate opening id: ' + op.id);
+          seenIds.add(op.id);
+          assert.ok(op.eco && op.name && op.summary && op.whitePlan && op.blackPlan && op.trapOrTip);
+          assert.ok(op.moves.length >= 5, 'Opening too short: ' + op.id);
+
+          // Replay every move cleanly through the real Classic 2D engine AND 5D Standard engine
+          const built2d = buildOpeningPositionAtPly(op, op.moves.length, 'classic');
+          assert.equal(built2d.error, null, op.id + ' failed in 2D: ' + built2d.error);
+          assert.equal(built2d.appliedMoves.length, op.moves.length);
+          assert.equal(built2d.turnHistory.length, op.moves.length);
+
+          const built5d = buildOpeningPositionAtPly(op, op.moves.length, 'standard');
+          assert.equal(built5d.error, null, op.id + ' failed in 5D: ' + built5d.error);
+
+          // Move log -> UCI extraction -> Live Opening Book detection round-trip
+          const ucis = extractUciHistoryFromMoveLog(built2d.mv.moveLog);
+          assert.deepEqual(ucis, op.moves.map((m) => m.uci));
+          const detected = detectOpeningFromUciSequence(ucis);
+          assert.ok(detected.matched, 'Live detector failed to match ' + op.id);
+        }
+
+        // Verify live book recommendations after 1. e4 and 1. e4 c5
+        const afterE4 = detectOpeningFromUciSequence(['e2e4']);
+        assert.ok(afterE4.continuations.length >= 4);
+        const afterSicilian = detectOpeningFromUciSequence(['e2e4', 'c7c5']);
+        assert.ok(afterSicilian.matched.name.includes('Sicilian'));
+        assert.ok(afterSicilian.continuations.some((c) => c.san === 'Nf3'));
+        assert.ok(afterSicilian.continuations.some((c) => c.san === 'c3'));
+
+        // Verify filtering across ECO codes, categories, and sides
+        assert.equal(filterOpenings({ query: 'B90' }).length, 1);
+        assert.equal(filterOpenings({ category: '5d' }).length, 4);
+        assert.ok(filterOpenings({ category: 'gambits' }).length >= 9);
+        assert.ok(filterOpenings({ side: 'b' }).every((o) => o.side === 'b' || o.side === 'both'));
+        assert.ok(formatOpeningLine(CHESS_OPENINGS[0].moves).startsWith('1. e4 e5 2. Nf3'));
+        """
+    )
