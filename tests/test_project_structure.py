@@ -74,6 +74,7 @@ def test_required_project_files_exist() -> None:
         "js/ai.js",
         "js/scenarios.js",
         "js/openings.js",
+        "js/secret_openings.js",
         "js/themes.js",
         "js/sprites.js",
         "js/audio.js",

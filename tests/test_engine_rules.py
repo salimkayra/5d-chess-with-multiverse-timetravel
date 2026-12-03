@@ -1101,3 +1101,84 @@ def test_all_63_chess_openings_cheatsheet_and_live_book_detector() -> None:
         assert.ok(formatOpeningLine(CHESS_OPENINGS[0].moves).startsWith('1. e4 e5 2. Nf3'));
         """
     )
+
+
+def test_16_secret_deadly_traps_and_79_opening_counter_vault() -> None:
+    _run_node(
+        """
+        import assert from 'node:assert/strict';
+        import {
+          ALL_OPENINGS,
+          CHESS_OPENINGS,
+          SECRET_OPENINGS,
+          SECRET_UNLOCK_CODE,
+          buildMovesPositionAtPly,
+          buildOpeningPositionAtPly,
+          detectOpeningFromUciSequence,
+          extractUciHistoryFromMoveLog,
+          filterOpenings,
+          getCounterForOpening,
+          getVisibleOpenings
+        } from './js/openings.js';
+        import { getCurrentThreats, hasAnyLegalMoveset } from './js/engine.js';
+
+        assert.equal(SECRET_UNLOCK_CODE, 'wwssaadd');
+        assert.equal(CHESS_OPENINGS.length, 63);
+        assert.equal(SECRET_OPENINGS.length, 16);
+        assert.equal(ALL_OPENINGS.length, 79);
+
+        // Locked vs unlocked visibility
+        assert.equal(getVisibleOpenings(false).length, 63);
+        assert.equal(getVisibleOpenings(true).length, 79);
+        assert.equal(filterOpenings({ category: 'secret', includeSecrets: false }).length, 0);
+        assert.equal(filterOpenings({ category: 'secret', includeSecrets: true }).length, 16);
+
+        // Replay all 16 Secret Openings through BOTH 2D Classic and 5D Standard engines
+        for (const op of SECRET_OPENINGS) {
+          assert.equal(op.isSecret, true);
+          assert.equal(op.category, 'secret');
+          const built2d = buildOpeningPositionAtPly(op, op.moves.length, 'classic');
+          assert.equal(built2d.error, null, op.id + ' 2D error: ' + built2d.error);
+          const built5d = buildOpeningPositionAtPly(op, op.moves.length, 'standard');
+          assert.equal(built5d.error, null, op.id + ' 5D error: ' + built5d.error);
+
+          const ucis = extractUciHistoryFromMoveLog(built2d.mv.moveLog);
+          assert.deepEqual(ucis, op.moves.map((m) => m.uci));
+          const det = detectOpeningFromUciSequence(ucis, true);
+          assert.ok(det.matched, 'Live book failed to detect unlocked secret opening ' + op.id);
+        }
+
+        // Verify true checkmates in all 6 checkmate trap lines
+        for (const mateId of [
+          'secret-legals-mate',
+          'secret-englund-mate-trap',
+          'secret-budapest-kieninger',
+          'secret-blackburne-shilling',
+          'secret-dutch-hopton-trap',
+          'secret-caro-kann-smothered'
+        ]) {
+          const op = SECRET_OPENINGS.find((o) => o.id === mateId);
+          const built = buildOpeningPositionAtPly(op, op.moves.length, 'classic');
+          assert.ok(getCurrentThreats(built.mv).length > 0, mateId + ' should deliver check');
+          assert.equal(hasAnyLegalMoveset(built.mv), false, mateId + ' should be checkmate');
+        }
+
+        // Verify Albin Countergambit Lasker Trap Knight underpromotion (fxg1=N+)
+        const lasker = SECRET_OPENINGS.find((o) => o.id === 'secret-albin-lasker-trap');
+        const laskerBuilt = buildOpeningPositionAtPly(lasker, lasker.moves.length, 'classic');
+        const g1 = laskerBuilt.board.grid[7][6];
+        assert.deepEqual({ color: g1.color, type: g1.type }, { color: 'b', type: 'N' });
+        assert.ok(getCurrentThreats(laskerBuilt.mv).length > 0);
+
+        // Verify EVERY SINGLE ONE of all 79 openings has a legal, engine-verified Counter line
+        for (const op of ALL_OPENINGS) {
+          const counter = getCounterForOpening(op);
+          assert.ok(counter, 'Missing counter for ' + op.id);
+          assert.ok(counter.counterName && counter.whyItCrushes && counter.blunderToAvoid);
+          const c2d = buildMovesPositionAtPly(counter.moves, counter.moves.length, 'classic');
+          assert.equal(c2d.error, null, 'Counter 2D error for ' + op.id + ': ' + c2d.error);
+          const c5d = buildMovesPositionAtPly(counter.moves, counter.moves.length, 'standard');
+          assert.equal(c5d.error, null, 'Counter 5D error for ' + op.id + ': ' + c5d.error);
+        }
+        """
+    )
