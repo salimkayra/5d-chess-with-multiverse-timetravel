@@ -74,6 +74,7 @@ import { buildSprites, drawSpriteToCanvas, getSprite } from './sprites.js';
 import { DEFAULT_THEME, THEME_ORDER, getTheme } from './themes.js';
 
 const THEME_STORAGE_KEY = '5d_chess_theme_v1';
+const COUNTERS_ENABLED_STORAGE_KEY = '5d_chess_counters_enabled_v1';
 
 const APP = {
   mode: '2p', // '2p' | 'ai' | 'mp' | 'puzzle' | 'lesson'
@@ -196,6 +197,7 @@ const APP = {
     lastDetectedId: null,
     lastDetectedPly: 0,
     secretsUnlocked: false,
+    countersEnabled: true,
     secretKeyBuffer: ''
   },
   secretCounter: {
@@ -2758,6 +2760,7 @@ function drawOpeningMiniBoard(
 
 function syncSecretOpeningsBadges() {
   const unlocked = Boolean(APP.openings.secretsUnlocked);
+  const countersOn = unlocked && Boolean(APP.openings.countersEnabled);
   const visible = getVisibleOpenings(unlocked);
   const badge = document.getElementById('openingsTotalBadge');
   if (badge) {
@@ -2771,12 +2774,65 @@ function syncSecretOpeningsBadges() {
   const vaultBtn = document.getElementById('btnOpenSecretVault');
   if (vaultBtn) vaultBtn.classList.toggle('hidden', !unlocked);
 
+  const opCounterBtn = document.getElementById('btnOpViewCounter');
+  if (opCounterBtn) opCounterBtn.classList.toggle('hidden', !countersOn);
+
+  const toggleOpeningsBtn = document.getElementById('btnToggleCountersInOpenings');
+  if (toggleOpeningsBtn) {
+    toggleOpeningsBtn.classList.toggle('hidden', !unlocked);
+    toggleOpeningsBtn.textContent = countersOn ? 'COUNTERS:ON' : 'COUNTERS:OFF';
+    toggleOpeningsBtn.className = `${unlocked ? '' : 'hidden '}px-2.5 py-1.5 rounded border text-xs font-bold cursor-pointer ${
+      countersOn
+        ? 'bg-fuchsia-900 hover:bg-fuchsia-800 border-fuchsia-400 text-amber-200'
+        : 'bg-slate-800 hover:bg-slate-700 border-slate-500 text-slate-300'
+    }`;
+  }
+
+  const toggleVaultBtn = document.getElementById('btnToggleCountersInVault');
+  if (toggleVaultBtn) {
+    toggleVaultBtn.textContent = countersOn ? 'COUNTERS:ON' : 'COUNTERS:OFF';
+    toggleVaultBtn.className = countersOn
+      ? 'px-2.5 py-1 rounded bg-fuchsia-700 hover:bg-fuchsia-600 text-white border border-amber-300 font-pixel text-[8px] font-bold cursor-pointer'
+      : 'px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-500 font-pixel text-[8px] font-bold cursor-pointer';
+  }
+
+  const liveToggleBtn = document.getElementById('btnLiveToggleCounters');
+  if (liveToggleBtn) {
+    liveToggleBtn.classList.toggle('hidden', !unlocked);
+    liveToggleBtn.textContent = countersOn ? '⚡ON' : '⚡OFF';
+    liveToggleBtn.className = `${unlocked ? '' : 'hidden '}px-1.5 py-0.5 rounded border text-[10px] font-bold cursor-pointer ${
+      countersOn
+        ? 'bg-fuchsia-800 hover:bg-fuchsia-700 border-fuchsia-300 text-white'
+        : 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-400'
+    }`;
+  }
+
+  const banner = document.getElementById('secretUnlockBanner');
+  if (banner && unlocked) {
+    banner.innerHTML = countersOn
+      ? '<span>⚡ Live Counters are <strong class="text-emerald-300">ON</strong> — counter hints appear on your live game board and in the Openings Guide. Click <strong>COUNTERS:ON</strong> to turn them off anytime.</span>'
+      : '<span>🔇 Live Counters are <strong class="text-slate-300">OFF</strong> — hidden from the live game board and Openings Guide. Click <strong>COUNTERS:OFF</strong> above to re-enable live counter hints anytime!</span>';
+  }
+
   const tableTitle = document.getElementById('opMasterTableTitle');
   if (tableTitle) {
     tableTitle.textContent = unlocked
       ? `COMPLETE MASTER CHEATSHEET — ALL ${visible.length} OPENINGS (INCLUDING 16 SECRET TRAPS)`
       : `COMPLETE MASTER CHEATSHEET — ALL ${visible.length} OPENINGS (CLICK ANY ROW TO VIEW BOARD)`;
   }
+}
+
+function toggleCountersEnabled() {
+  if (!APP.openings.secretsUnlocked) return;
+  APP.openings.countersEnabled = !APP.openings.countersEnabled;
+  try {
+    localStorage.setItem(COUNTERS_ENABLED_STORAGE_KEY, APP.openings.countersEnabled ? '1' : '0');
+  } catch {
+    // ignore storage errors
+  }
+  syncSecretOpeningsBadges();
+  renderLiveOpeningDetector();
+  SFX.play('select');
 }
 
 function renderOpeningsSideAndDifficultyFilters() {
@@ -3257,9 +3313,11 @@ function loadOpeningIntoLiveMatch(opening, ply, targetVariant = 'classic') {
 
 function unlockSecretsAndOpenCounterMenu(targetOpeningId = null) {
   APP.openings.secretsUnlocked = true;
+  APP.openings.countersEnabled = true;
   APP.openings.secretKeyBuffer = '';
   try {
     localStorage.setItem(SECRET_UNLOCK_STORAGE_KEY, '1');
+    localStorage.setItem(COUNTERS_ENABLED_STORAGE_KEY, '1');
   } catch {
     // ignore storage limits
   }
@@ -3317,6 +3375,7 @@ function openSecretCounterModal(targetOpeningId = null) {
   if (badge) {
     badge.textContent = `${ALL_OPENINGS.length} COUNTERS • ${SECRET_OPENINGS.length} SECRET TRAPS`;
   }
+  syncSecretOpeningsBadges();
   document.getElementById('secretCounterModal').classList.remove('hidden');
   renderSecretCounterList();
   SFX.play('select');
@@ -3492,11 +3551,15 @@ function renderLiveOpeningDetector() {
   if (!shouldShow) return;
 
   const unlocked = Boolean(APP.openings.secretsUnlocked);
+  const countersOn = unlocked && Boolean(APP.openings.countersEnabled);
   const visibleCount = getVisibleOpenings(unlocked).length;
   const ucis = extractUciHistoryFromMoveLog(APP.mv.moveLog);
   const det = detectOpeningFromUciSequence(ucis, unlocked);
   const nameEl = document.getElementById('liveOpeningName');
   const nextEl = document.getElementById('liveOpeningNext');
+  const liveCounterBtn = document.getElementById('btnLiveCounterOpen');
+
+  syncSecretOpeningsBadges();
 
   if (det.matched) {
     APP.openings.lastDetectedId = det.matched.id;
@@ -3518,6 +3581,15 @@ function renderLiveOpeningDetector() {
         nextEl.textContent = `${det.matched.style} — click for plans & traps`;
       }
     }
+    if (liveCounterBtn) {
+      const counter = countersOn ? getCounterForOpening(det.matched) : null;
+      if (counter) {
+        liveCounterBtn.classList.remove('hidden');
+        liveCounterBtn.textContent = `⚡ COUNTER (${counter.counterSide === 'w' ? 'W' : 'B'}): ${counter.counterName}`;
+      } else {
+        liveCounterBtn.classList.add('hidden');
+      }
+    }
   } else {
     APP.openings.lastDetectedId = null;
     APP.openings.lastDetectedPly = 0;
@@ -3533,6 +3605,9 @@ function renderLiveOpeningDetector() {
       } else {
         nextEl.textContent = `Click to browse all ${visibleCount} opening guides & cheatsheets [O]`;
       }
+    }
+    if (liveCounterBtn) {
+      liveCounterBtn.classList.add('hidden');
     }
   }
 }
@@ -4352,6 +4427,23 @@ function bindUIControls() {
   document.getElementById('btnLiveOpeningOpen').onclick = () => {
     openOpeningsModal(APP.openings.lastDetectedId, APP.openings.lastDetectedId ? APP.openings.lastDetectedPly : null);
   };
+  document.getElementById('btnLiveCounterOpen').onclick = () => {
+    if (!APP.openings.secretsUnlocked) return;
+    openSecretCounterModal(APP.openings.lastDetectedId || APP.openings.selectedId);
+  };
+  document.getElementById('btnLiveToggleCounters').onclick = () => {
+    toggleCountersEnabled();
+  };
+  document.getElementById('btnToggleCountersInOpenings').onclick = () => {
+    toggleCountersEnabled();
+  };
+  document.getElementById('btnToggleCountersInVault').onclick = () => {
+    toggleCountersEnabled();
+  };
+  document.getElementById('btnOpViewCounter').onclick = () => {
+    if (!APP.openings.secretsUnlocked || !APP.openings.countersEnabled) return;
+    openSecretCounterModal(APP.openings.selectedId);
+  };
   document.getElementById('btnHideLiveOpening').onclick = () => {
     APP.openings.liveBookEnabled = false;
     renderLiveOpeningDetector();
@@ -4836,6 +4928,12 @@ async function boot() {
       if (stored && THEME_ORDER.includes(stored)) savedTheme = stored;
       if (localStorage.getItem(SECRET_UNLOCK_STORAGE_KEY) === '1') {
         APP.openings.secretsUnlocked = true;
+      }
+      const storedCounters = localStorage.getItem(COUNTERS_ENABLED_STORAGE_KEY);
+      if (storedCounters === '0') {
+        APP.openings.countersEnabled = false;
+      } else if (storedCounters === '1') {
+        APP.openings.countersEnabled = true;
       }
     } catch {
       // ignore

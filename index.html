@@ -12,28 +12,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Cinzel:wght@600;700&family=Inter:wght@400;600;700&family=Patrick+Hand&family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=20261203d" />
+  <link rel="stylesheet" href="./css/styles.css?v=20261203e" />
   <script type="importmap">
     {
       "imports": {
-        "./js/accounts.js": "./js/accounts.js?v=20261203d",
-        "./js/admin_tools.js": "./js/admin_tools.js?v=20261203d",
-        "./js/ai.js": "./js/ai.js?v=20261203d",
-        "./js/app.js": "./js/app.js?v=20261203d",
-        "./js/audio.js": "./js/audio.js?v=20261203d",
-        "./js/constants.js": "./js/constants.js?v=20261203d",
-        "./js/engine.js": "./js/engine.js?v=20261203d",
-        "./js/multiplayer.js": "./js/multiplayer.js?v=20261203d",
-        "./js/openings.js": "./js/openings.js?v=20261203d",
-        "./js/ranking.js": "./js/ranking.js?v=20261203d",
-        "./js/renderer.js": "./js/renderer.js?v=20261203d",
-        "./js/renderer3d.js": "./js/renderer3d.js?v=20261203d",
-        "./js/scenarios.js": "./js/scenarios.js?v=20261203d",
-        "./js/secret_openings.js": "./js/secret_openings.js?v=20261203d",
-        "./js/social.js": "./js/social.js?v=20261203d",
-        "./js/sprites.js": "./js/sprites.js?v=20261203d",
-        "./js/themes.js": "./js/themes.js?v=20261203d",
-        "./js/view_layouts.js": "./js/view_layouts.js?v=20261203d"
+        "./js/accounts.js": "./js/accounts.js?v=20261203e",
+        "./js/admin_tools.js": "./js/admin_tools.js?v=20261203e",
+        "./js/ai.js": "./js/ai.js?v=20261203e",
+        "./js/app.js": "./js/app.js?v=20261203e",
+        "./js/audio.js": "./js/audio.js?v=20261203e",
+        "./js/constants.js": "./js/constants.js?v=20261203e",
+        "./js/engine.js": "./js/engine.js?v=20261203e",
+        "./js/multiplayer.js": "./js/multiplayer.js?v=20261203e",
+        "./js/openings.js": "./js/openings.js?v=20261203e",
+        "./js/ranking.js": "./js/ranking.js?v=20261203e",
+        "./js/renderer.js": "./js/renderer.js?v=20261203e",
+        "./js/renderer3d.js": "./js/renderer3d.js?v=20261203e",
+        "./js/scenarios.js": "./js/scenarios.js?v=20261203e",
+        "./js/secret_openings.js": "./js/secret_openings.js?v=20261203e",
+        "./js/social.js": "./js/social.js?v=20261203e",
+        "./js/sprites.js": "./js/sprites.js?v=20261203e",
+        "./js/themes.js": "./js/themes.js?v=20261203e",
+        "./js/view_layouts.js": "./js/view_layouts.js?v=20261203e"
       }
     }
   </script>
@@ -202,18 +202,28 @@
       </div>
     </div>
 
-    <!-- Live Opening Book Detector & Next-Move Cheatsheet Pill -->
+    <!-- Live Opening Book Detector & Toggleable Counter Cheatsheet Pill -->
     <div id="liveOpeningChip" class="absolute top-3 left-3 z-20 retro-panel px-2.5 py-1.5 border-teal-400/90 max-w-[84vw] sm:max-w-md pointer-events-auto flex items-start gap-2">
-      <button id="btnLiveOpeningOpen" type="button" class="text-left min-w-0 flex-1 cursor-pointer group" title="Click to open this opening in the Openings Cheatsheet [O]">
-        <div class="flex items-center gap-1.5 flex-wrap">
-          <span class="font-pixel text-[7px] px-1.5 py-0.5 rounded bg-teal-900 text-teal-200 border border-teal-400/80 shrink-0">BOOK</span>
-          <span id="liveOpeningName" class="text-xs sm:text-sm font-bold text-teal-200 group-hover:text-white truncate">Opening Book Ready (63 Lines)</span>
-        </div>
-        <div id="liveOpeningNext" class="text-[11px] sm:text-xs text-slate-300 leading-tight mt-0.5 truncate">
-          Popular 1st moves: 1. e4 &bull; 1. d4 &bull; 1. c4 &bull; 1. Nf3
-        </div>
-      </button>
-      <button id="btnHideLiveOpening" type="button" class="text-slate-400 hover:text-white text-base leading-none px-1 cursor-pointer" title="Hide live opening bar (reopen anytime via OPENINGS [O])">&times;</button>
+      <div class="min-w-0 flex-1 space-y-1">
+        <button id="btnLiveOpeningOpen" type="button" class="w-full text-left cursor-pointer group" title="Click to open this opening in the Openings Cheatsheet [O]">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="font-pixel text-[7px] px-1.5 py-0.5 rounded bg-teal-900 text-teal-200 border border-teal-400/80 shrink-0">BOOK</span>
+            <span id="liveOpeningName" class="text-xs sm:text-sm font-bold text-teal-200 group-hover:text-white truncate">Opening Book Ready (63 Lines)</span>
+          </div>
+          <div id="liveOpeningNext" class="text-[11px] sm:text-xs text-slate-300 leading-tight mt-0.5 truncate">
+            Popular 1st moves: 1. e4 &bull; 1. d4 &bull; 1. c4 &bull; 1. Nf3
+          </div>
+        </button>
+        <button id="btnLiveCounterOpen" type="button" class="hidden w-full text-left px-2 py-1 rounded bg-fuchsia-950/85 hover:bg-fuchsia-900/90 border border-fuchsia-400/80 text-[11px] sm:text-xs text-amber-200 leading-tight cursor-pointer truncate" title="Click to open this counter line in the Secret Counter Vault">
+          ⚡ COUNTER: Ready
+        </button>
+      </div>
+      <div class="flex items-center gap-1 shrink-0">
+        <button id="btnLiveToggleCounters" type="button" class="hidden px-1.5 py-0.5 rounded bg-fuchsia-800 hover:bg-fuchsia-700 border border-fuchsia-300 text-[10px] font-bold text-white cursor-pointer" title="Toggle live opening counters ON or OFF">
+          ⚡ON
+        </button>
+        <button id="btnHideLiveOpening" type="button" class="text-slate-400 hover:text-white text-base leading-none px-1 cursor-pointer" title="Hide live opening bar (reopen anytime via OPENINGS [O])">&times;</button>
+      </div>
     </div>
 
     <!-- Guided Interactive Tutorial / Puzzle Banner -->
@@ -1149,6 +1159,9 @@
             <button id="btnToggleLiveOpeningInModal" type="button" class="px-2.5 py-1.5 rounded bg-teal-950 hover:bg-teal-900 border border-teal-400 text-xs text-teal-200 cursor-pointer" title="Show or hide the live in-game opening detector pill">
               LIVE BOOK:ON
             </button>
+            <button id="btnToggleCountersInOpenings" type="button" class="hidden px-2.5 py-1.5 rounded bg-fuchsia-900 hover:bg-fuchsia-800 border border-fuchsia-400 text-xs text-amber-200 font-bold cursor-pointer" title="Toggle live opening counters ON or OFF">
+              COUNTERS:ON
+            </button>
             <span id="openingMatchCount" class="text-xs text-slate-400 shrink-0">63 shown</span>
           </div>
           <!-- 1-Click Side (White / Black) & Difficulty (Beginner / Intermediate / Advanced) Filters -->
@@ -1178,6 +1191,9 @@
                 <div id="opDetailBadges" class="flex flex-wrap items-center gap-1.5 mt-1 text-xs"></div>
               </div>
               <div class="flex flex-wrap gap-1.5 shrink-0">
+                <button id="btnOpViewCounter" type="button" class="hidden retro-btn bg-fuchsia-700 text-white border-fuchsia-300 px-2.5 py-1.5 text-[8px] font-bold" title="View the exact counter/refutation for this opening">
+                  ⚡ COUNTER
+                </button>
                 <button id="btnOpPractice2D" type="button" class="retro-btn bg-amber-500 text-slate-950 border-amber-200 px-2.5 py-1.5 text-[8px] font-bold" title="Load this opening onto the Normal 2D Chess board to play from here">
                   PLAY IN 2D
                 </button>
@@ -1294,6 +1310,9 @@
           <span id="secretVaultBadge" class="px-2 py-0.5 rounded bg-fuchsia-950 border border-fuchsia-400 text-xs text-fuchsia-200 font-bold">79 COUNTERS &bull; 16 SECRET TRAPS</span>
         </div>
         <div class="flex flex-wrap items-center gap-1.5">
+          <button id="btnToggleCountersInVault" type="button" class="px-2.5 py-1 rounded bg-fuchsia-700 hover:bg-fuchsia-600 text-white border border-amber-300 font-pixel text-[8px] font-bold cursor-pointer" title="Toggle live opening counters ON or OFF">
+            COUNTERS:ON
+          </button>
           <button id="btnSecretCounterCurrent" type="button" class="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-white border border-emerald-300 font-pixel text-[8px] font-bold cursor-pointer" title="Jump straight to the counter for the opening currently on your board">
             COUNTER MY GAME
           </button>
@@ -1452,6 +1471,6 @@
       }, 4500);
     })();
   </script>
-  <script type="module" src="./js/app.js?v=20261203d"></script>
+  <script type="module" src="./js/app.js?v=20261203e"></script>
 </body>
 </html>
