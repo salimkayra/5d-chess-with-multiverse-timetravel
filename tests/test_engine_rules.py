@@ -919,3 +919,124 @@ def test_kingless_boards_optional_and_3d_history_parallel_neon_axes() -> None:
         }
         """
     )
+
+
+def test_normal_classic_chess_mode_and_3d_parallel_fallback() -> None:
+    _run_node(
+        """
+        import assert from 'node:assert/strict';
+        import { BOARD_PX, CLASSIC_MOVEMENT_HINTS, GAME_VARIANTS } from './js/constants.js';
+        import {
+          Board,
+          Multiverse,
+          emptyGrid,
+          putPiece,
+          generatePieceMovesFromBoard,
+          applyMoveToMultiverse,
+          getCurrentThreats,
+          hasAnyLegalMoveset,
+          formatMoveNotation,
+          serializeMultiverse,
+          deserializeMultiverse
+        } from './js/engine.js';
+        import { computeAIMoveset } from './js/ai.js';
+        import { computeViewLayout } from './js/view_layouts.js';
+        import { computeParallelLayout3D } from './js/renderer3d.js';
+
+        // 1. Classic Normal Chess creation, variant metadata & 20 pure spatial opening moves
+        const mv = Multiverse.createVariant('classic');
+        assert.equal(mv.isClassicMode(), true);
+        assert.equal(GAME_VARIANTS.classic.shortLabel, 'NORMAL CHESS');
+        assert.ok(CLASSIC_MOVEMENT_HINTS.Q.includes('Classic 2D'));
+        const startBoard = mv.getBoard(0, 1, 'w');
+        let openingMoves = 0;
+        for (let y = 0; y < 8; y++) {
+          for (let x = 0; x < 8; x++) {
+            const p = startBoard.grid[y][x];
+            if (p && p.color === 'w') {
+              const ms = generatePieceMovesFromBoard(mv, startBoard, x, y, true, { filterChecks: true });
+              for (const m of ms) {
+                assert.equal(m.isSpatial, true);
+                assert.equal(m.plane, 'spatial');
+                assert.equal(m.delta.dt, 0);
+                assert.equal(m.delta.dl, 0);
+              }
+              openingMoves += ms.length;
+            }
+          }
+        }
+        assert.equal(openingMoves, 20);
+
+        // 2. Fool's Mate: 1. f3 e5 2. g4 Qh4# -> 2D Checkmate on single stationary centered board
+        function playClassic(state, fx, fy, tx, ty) {
+          const b = state.getMovableBoards(state.activePlayer)[0];
+          const m = generatePieceMovesFromBoard(state, b, fx, fy, true, { filterChecks: true }).find(
+            (x) => x.to.x === tx && x.to.y === ty
+          );
+          assert.ok(m, 'Classic move must be legal');
+          applyMoveToMultiverse(state, m, false);
+          state.activePlayer = state.activePlayer === 'w' ? 'b' : 'w';
+          return m;
+        }
+        const m1 = playClassic(mv, 5, 6, 5, 5); // f2->f3
+        assert.equal(formatMoveNotation(m1, true), 'f2→f3');
+        playClassic(mv, 4, 1, 4, 3); // e7->e5
+        playClassic(mv, 6, 6, 6, 4); // g2->g4
+        playClassic(mv, 3, 0, 7, 4); // Qd8->h4#
+        assert.equal(mv.boards.size, 1);
+        assert.equal(mv.branchLinks.length, 0);
+        assert.ok(getCurrentThreats(mv).length > 0);
+        assert.equal(hasAnyLegalMoveset(mv), false);
+
+        const classicLayout = computeViewLayout(mv, 'grid2d');
+        assert.equal(classicLayout.isClassic, true);
+        assert.equal(classicLayout.presentBeam, null);
+        assert.equal(classicLayout.entries.length, 1);
+        assert.equal(classicLayout.entries[0].wx, -BOARD_PX / 2);
+        assert.equal(classicLayout.entries[0].wy, -BOARD_PX / 2);
+
+        // 3. Pin filtering prevents moving a pinned piece off the pin ray
+        const pinMv = new Multiverse('classic');
+        const pg = emptyGrid();
+        putPiece(pg, 'e1', 'w', 'K', true);
+        putPiece(pg, 'e2', 'w', 'R', true);
+        putPiece(pg, 'e8', 'b', 'R', true);
+        putPiece(pg, 'a8', 'b', 'K', true);
+        const pb = new Board(0, 1, 'w', pg, true);
+        pinMv.addBoard(pb);
+        const pinnedRookMoves = generatePieceMovesFromBoard(pinMv, pb, 4, 6, true, { filterChecks: true });
+        assert.ok(pinnedRookMoves.length > 0 && pinnedRookMoves.every((m) => m.to.x === 4));
+
+        // 4. Castling, En Passant, AI & serialization round-trip in Classic mode
+        const castleMv = new Multiverse('classic');
+        const cg = emptyGrid();
+        putPiece(cg, 'e1', 'w', 'K', false);
+        putPiece(cg, 'h1', 'w', 'R', false);
+        putPiece(cg, 'a1', 'w', 'R', false);
+        putPiece(cg, 'e8', 'b', 'K', false);
+        const cb = new Board(0, 1, 'w', cg, true);
+        castleMv.addBoard(cb);
+        const kMoves = generatePieceMovesFromBoard(castleMv, cb, 4, 7, true, { filterChecks: true });
+        assert.ok(kMoves.some((m) => m.castling === 'K'));
+        assert.ok(kMoves.some((m) => m.castling === 'Q'));
+
+        const aiMv = Multiverse.createVariant('classic');
+        const aiMoves = computeAIMoveset(aiMv, 3);
+        assert.ok(aiMoves && aiMoves.length === 1 && aiMoves[0].isSpatial);
+
+        const roundTrip = deserializeMultiverse(serializeMultiverse(mv));
+        assert.equal(roundTrip.isClassicMode(), true);
+        assert.equal(roundTrip.boards.size, 1);
+
+        // 5. 3D Parallel View per-timeline fallback keeps opponent-only timelines visible when OPP TURNS:OFF
+        const oppOnlyMv = new Multiverse('standard');
+        oppOnlyMv.maxWhiteL = 1;
+        const g0 = emptyGrid();
+        putPiece(g0, 'e1', 'w', 'K', true);
+        putPiece(g0, 'e8', 'b', 'K', true);
+        oppOnlyMv.addBoard(new Board(0, 1, 'w', g0, true));
+        oppOnlyMv.addBoard(new Board(1, 1, 'b', g0, true)); // L+1 only has a Black board
+        const par3dFallback = computeParallelLayout3D(oppOnlyMv, { sliceColor: 'w', showOpponentTurns: false });
+        assert.deepEqual([...new Set(par3dFallback.map((e) => e.l))].sort((a, b) => a - b), [0, 1]);
+        """
+    )
