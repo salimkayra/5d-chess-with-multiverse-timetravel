@@ -9,6 +9,23 @@ import {
   formatMoveNotation,
   generatePieceMovesFromBoard
 } from './engine.js';
+import {
+  OPENING_COUNTERS,
+  SECRET_OPENINGS,
+  SECRET_UNLOCK_CODE,
+  SECRET_UNLOCK_STORAGE_KEY,
+  getCounterForOpening
+} from './secret_openings.js';
+
+export {
+  OPENING_COUNTERS,
+  SECRET_OPENINGS,
+  SECRET_UNLOCK_CODE,
+  SECRET_UNLOCK_STORAGE_KEY,
+  getCounterForOpening
+};
+
+export const SECRET_CATEGORY = { id: 'secret', label: '★ SECRET TRAPS' };
 
 export const OPENING_CATEGORIES = [
   { id: 'all', label: 'ALL OPENINGS' },
@@ -1480,6 +1497,12 @@ export const CHESS_OPENINGS = [
   }
 ];
 
+export const ALL_OPENINGS = [...CHESS_OPENINGS, ...SECRET_OPENINGS];
+
+export function getVisibleOpenings(includeSecrets = false) {
+  return includeSecrets ? ALL_OPENINGS : CHESS_OPENINGS;
+}
+
 export function uciToCoords(uci) {
   if (!uci || uci.length < 4) return null;
   const fx = 'abcdefgh'.indexOf(uci[0]);
@@ -1489,16 +1512,20 @@ export function uciToCoords(uci) {
   if (fx < 0 || fx > 7 || fy < 0 || fy > 7 || tx < 0 || tx > 7 || ty < 0 || ty > 7) {
     return null;
   }
-  return { fx, fy, tx, ty };
+  const promoRaw = uci.length >= 5 ? uci[4].toUpperCase() : null;
+  const promotion = promoRaw && 'QRBNUD'.includes(promoRaw) ? promoRaw : null;
+  return { fx, fy, tx, ty, promotion };
 }
 
-export function findOpeningById(id) {
-  return CHESS_OPENINGS.find((o) => o.id === id) || CHESS_OPENINGS[0];
+export function findOpeningById(id, includeSecrets = true) {
+  const pool = includeSecrets ? ALL_OPENINGS : CHESS_OPENINGS;
+  return pool.find((o) => o.id === id) || pool[0];
 }
 
-export function filterOpenings({ query = '', category = 'all', side = 'all' } = {}) {
+export function filterOpenings({ query = '', category = 'all', side = 'all', includeSecrets = false } = {}) {
   const q = String(query || '').trim().toLowerCase();
-  return CHESS_OPENINGS.filter((op) => {
+  const pool = getVisibleOpenings(includeSecrets);
+  return pool.filter((op) => {
     if (category && category !== 'all' && op.category !== category) return false;
     if (side && side !== 'all' && op.side !== side && op.side !== 'both') return false;
     if (!q) return true;
@@ -1529,16 +1556,17 @@ export function formatOpeningLine(moves, maxPly = null) {
   return parts.join(' ');
 }
 
-export function buildOpeningPositionAtPly(opening, ply = null, variant = 'classic') {
+export function buildMovesPositionAtPly(moves, ply = null, variant = 'classic') {
   const targetVariant = variant === 'classic' ? 'classic' : 'standard';
   const mv = Multiverse.createVariant(targetVariant);
-  const targetPly = ply === null ? opening.moves.length : Math.max(0, Math.min(opening.moves.length, ply));
+  const safeMoves = Array.isArray(moves) ? moves : [];
+  const targetPly = ply === null ? safeMoves.length : Math.max(0, Math.min(safeMoves.length, ply));
   const turnHistory = [];
   const appliedMoves = [];
   let lastMove = null;
 
   for (let i = 0; i < targetPly; i++) {
-    const step = opening.moves[i];
+    const step = safeMoves[i];
     const coords = uciToCoords(step.uci);
     if (!coords) {
       return { mv, board: mv.getMovableBoards(mv.activePlayer)[0] || null, lastMove, turnHistory, appliedMoves, error: `Invalid UCI ${step.uci}` };
@@ -1551,8 +1579,8 @@ export function buildOpeningPositionAtPly(opening, ply = null, variant = 'classi
     const candidates = generatePieceMovesFromBoard(mv, board, coords.fx, coords.fy, true, {
       filterChecks: targetVariant === 'classic'
     });
-    const match = candidates.find((m) => m.isSpatial && m.to.x === coords.tx && m.to.y === coords.ty);
-    if (!match) {
+    const rawMatch = candidates.find((m) => m.isSpatial && m.to.x === coords.tx && m.to.y === coords.ty);
+    if (!rawMatch) {
       return {
         mv,
         board,
@@ -1562,6 +1590,9 @@ export function buildOpeningPositionAtPly(opening, ply = null, variant = 'classi
         error: `Illegal opening move at ply ${i + 1} (${step.san} / ${step.uci})`
       };
     }
+    const match = coords.promotion
+      ? { ...rawMatch, promotion: coords.promotion, needsPromo: false }
+      : rawMatch;
 
     turnHistory.push(mv.clone());
     applyMoveToMultiverse(mv, match, false);
@@ -1578,6 +1609,10 @@ export function buildOpeningPositionAtPly(opening, ply = null, variant = 'classi
   const playableNow = mv.getMovableBoards(mv.activePlayer);
   const currentBoard = playableNow.find((b) => b.l === 0) || playableNow[0] || Array.from(mv.boards.values()).pop() || null;
   return { mv, board: currentBoard, lastMove, turnHistory, appliedMoves, error: null };
+}
+
+export function buildOpeningPositionAtPly(opening, ply = null, variant = 'classic') {
+  return buildMovesPositionAtPly(opening ? opening.moves : [], ply, variant);
 }
 
 function parseSingleNotationToUci(notation, color) {
@@ -1597,9 +1632,9 @@ function parseSingleNotationToUci(notation, color) {
   if (body === 'O-O') return color === 'w' ? 'e1g1' : 'e8g8';
   if (body === 'O-O-O') return color === 'w' ? 'e1c1' : 'e8c8';
 
-  const m = body.match(/^[KQRBNUD]?([a-h][1-8])(?:→|x)([a-h][1-8])/);
+  const m = body.match(/^[KQRBNUD]?([a-h][1-8])(?:→|x)([a-h][1-8])(?:=([QRBNUD]))?/);
   if (!m) return null;
-  return `${m[1]}${m[2]}`;
+  return `${m[1]}${m[2]}${m[3] ? m[3].toLowerCase() : ''}`;
 }
 
 export function extractUciHistoryFromMoveLog(moveLog) {
@@ -1614,7 +1649,7 @@ export function extractUciHistoryFromMoveLog(moveLog) {
   return ucis;
 }
 
-export function detectOpeningFromUciSequence(uciList) {
+export function detectOpeningFromUciSequence(uciList, includeSecrets = false) {
   const played = Array.isArray(uciList) ? uciList : [];
   if (played.length === 0) {
     return {
@@ -1630,16 +1665,18 @@ export function detectOpeningFromUciSequence(uciList) {
     };
   }
 
-  // Prefer classical openings over 5D entries when exact move prefixes tie
-  let bestFullPrefixMatch = null; // An opening whose ENTIRE sequence is a prefix of `played`
+  const pool = getVisibleOpenings(includeSecrets);
+
+  // Prefer classical openings over 5D/secret entries when exact short prefixes tie
+  let bestFullPrefixMatch = null;
   let bestFullPrefixLen = 0;
 
-  let bestOngoingMatch = null; // An opening where `played` matches the start of `opening.moves`
+  let bestOngoingMatch = null;
   let bestOngoingLen = 0;
 
-  const nextMoveMap = new Map(); // uci -> { uci, san, openingNames: Set, sampleOpening }
+  const nextMoveMap = new Map();
 
-  for (const op of CHESS_OPENINGS) {
+  for (const op of pool) {
     const opUcis = op.moves.map((m) => m.uci);
     const minLen = Math.min(played.length, opUcis.length);
     let shared = 0;
@@ -1647,18 +1684,14 @@ export function detectOpeningFromUciSequence(uciList) {
       shared++;
     }
 
-    const is5D = op.category === '5d';
+    const isSecondary = op.category === '5d' || op.isSecret;
 
-    // Case A: Every played move so far matches this opening's book line
     if (shared === played.length) {
-      if (
-        shared > bestOngoingLen ||
-        (shared === bestOngoingLen && bestOngoingMatch && bestOngoingMatch.category === '5d' && !is5D)
-      ) {
+      const prevSecondary = bestOngoingMatch && (bestOngoingMatch.category === '5d' || bestOngoingMatch.isSecret);
+      if (shared > bestOngoingLen || (shared === bestOngoingLen && prevSecondary && !isSecondary)) {
         bestOngoingLen = shared;
         bestOngoingMatch = op;
       }
-      // Record the next book move recommendation if the opening continues
       if (played.length < op.moves.length) {
         const nextStep = op.moves[played.length];
         if (!nextMoveMap.has(nextStep.uci)) {
@@ -1677,23 +1710,19 @@ export function detectOpeningFromUciSequence(uciList) {
       }
     }
 
-    // Case B: The opening's full line was completed inside `played`
     if (shared === opUcis.length && shared > 0) {
-      if (
-        shared > bestFullPrefixLen ||
-        (shared === bestFullPrefixLen && bestFullPrefixMatch && bestFullPrefixMatch.category === '5d' && !is5D)
-      ) {
+      const prevSecondary = bestFullPrefixMatch && (bestFullPrefixMatch.category === '5d' || bestFullPrefixMatch.isSecret);
+      if (shared > bestFullPrefixLen || (shared === bestFullPrefixLen && prevSecondary && !isSecondary)) {
         bestFullPrefixLen = shared;
         bestFullPrefixMatch = op;
       }
     }
   }
 
-  // Fallback: if played deviated after matching >= 2 plies of a known opening, still surface the deepest matched opening
   let fallbackMatch = null;
   let fallbackLen = 0;
   if (!bestOngoingMatch && !bestFullPrefixMatch) {
-    for (const op of CHESS_OPENINGS) {
+    for (const op of pool) {
       const opUcis = op.moves.map((m) => m.uci);
       let shared = 0;
       while (shared < Math.min(played.length, opUcis.length) && played[shared] === opUcis[shared]) {
