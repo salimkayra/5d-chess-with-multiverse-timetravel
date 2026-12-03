@@ -117,6 +117,31 @@ def test_index_html_local_assets_resolve_with_relative_paths() -> None:
         assert (ROOT / clean_src).is_file(), f"Referenced script does not exist: {src}"
 
 
+def test_index_html_importmap_versions_all_js_modules() -> None:
+    html_text = (ROOT / "index.html").read_text(encoding="utf-8")
+    match = re.search(
+        r'<script\s+type="importmap">\s*(\{.*?\})\s*</script>',
+        html_text,
+        re.DOTALL,
+    )
+    assert match, "index.html must include an importmap so sub-module imports stay cache-busted together"
+    data = json.loads(match.group(1))
+    imports = data.get("imports")
+    assert isinstance(imports, dict) and imports, "importmap must define a non-empty imports dictionary"
+
+    app_script = re.search(r'<script\s+type="module"\s+src="(\./js/app\.js\?v=[^"]+)"', html_text)
+    assert app_script, "index.html must load ./js/app.js with a ?v= cache-busting query string"
+    expected_version = app_script.group(1).split("?v=", 1)[1]
+
+    for js_file in sorted((ROOT / "js").glob("*.js")):
+        rel_key = f"./js/{js_file.name}"
+        assert rel_key in imports, f"Missing importmap entry for {rel_key}"
+        target = imports[rel_key]
+        assert target == f"{rel_key}?v={expected_version}", (
+            f"Importmap version mismatch for {rel_key}: expected {rel_key}?v={expected_version}, got {target}"
+        )
+
+
 def test_all_dom_ids_referenced_in_js_exist_in_index_html() -> None:
     inspector = _parse_index_html()
     id_pattern = re.compile(r"document\.getElementById\(\s*['\"]([^'\"]+)['\"]\s*\)")
