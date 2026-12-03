@@ -44,15 +44,23 @@ import {
   parseTurnFromHash
 } from './multiplayer.js';
 import {
+  ALL_OPENINGS,
   CHESS_OPENINGS,
   OPENING_CATEGORIES,
   OPENING_CHEATSHEET_RULES,
+  SECRET_CATEGORY,
+  SECRET_OPENINGS,
+  SECRET_UNLOCK_CODE,
+  SECRET_UNLOCK_STORAGE_KEY,
+  buildMovesPositionAtPly,
   buildOpeningPositionAtPly,
   detectOpeningFromUciSequence,
   extractUciHistoryFromMoveLog,
   filterOpenings,
   findOpeningById,
-  formatOpeningLine
+  formatOpeningLine,
+  getCounterForOpening,
+  getVisibleOpenings
 } from './openings.js';
 import { MultiverseRenderer } from './renderer.js';
 import { StackRenderer3D } from './renderer3d.js';
@@ -174,7 +182,7 @@ const APP = {
     dragStartTargetZ: 0
   },
 
-  // Openings Guide, Interactive Mini-Board & Live Book Detector state
+  // Openings Guide, Interactive Mini-Board, Live Book Detector & Secret Vault state
   openings: {
     tab: 'explorer', // 'explorer' | 'cheatsheet'
     category: 'all',
@@ -185,7 +193,16 @@ const APP = {
     flipped: false,
     liveBookEnabled: true,
     lastDetectedId: null,
-    lastDetectedPly: 0
+    lastDetectedPly: 0,
+    secretsUnlocked: false,
+    secretKeyBuffer: ''
+  },
+  secretCounter: {
+    query: '',
+    category: 'all',
+    selectedOpeningId: CHESS_OPENINGS[0].id,
+    ply: 0,
+    flipped: false
   },
 
   stars: []
@@ -350,6 +367,10 @@ function applyTheme(themeId, persist = true) {
   const opModal = document.getElementById('openingsModal');
   if (opModal && !opModal.classList.contains('hidden')) {
     renderOpeningDetail();
+  }
+  const scModal = document.getElementById('secretCounterModal');
+  if (scModal && !scModal.classList.contains('hidden')) {
+    renderSecretCounterDetail();
   }
 
   if (persist) {
@@ -1578,6 +1599,7 @@ function hideAllModals() {
     'menuModal',
     'tutorialModal',
     'openingsModal',
+    'secretCounterModal',
     'friendsModal',
     'multiplayerModal',
     'incomingChallengeModal',
@@ -2642,8 +2664,14 @@ function bindCanvasEvents(canvas) {
  * Interactive Chess Openings Guide, Mini-Board Stepper & Live Book Detector
  * ============================================================================ */
 
-function drawOpeningMiniBoard(board, lastMove, flipped = false) {
-  const canvas = document.getElementById('openingPreviewCanvas');
+function drawOpeningMiniBoard(
+  board,
+  lastMove,
+  flipped = false,
+  canvasId = 'openingPreviewCanvas',
+  arrowColor = '#39ff14'
+) {
+  const canvas = document.getElementById(canvasId);
   if (!canvas || !board) return;
   const ctx = canvas.getContext('2d');
   const size = canvas.width || 240;
@@ -2669,7 +2697,7 @@ function drawOpeningMiniBoard(board, lastMove, flipped = false) {
         ((lastMove.from.x === x && lastMove.from.y === y) ||
           (lastMove.to.x === x && lastMove.to.y === y))
       ) {
-        ctx.fillStyle = 'rgba(57, 255, 20, 0.28)';
+        ctx.fillStyle = arrowColor === '#39ff14' ? 'rgba(57, 255, 20, 0.28)' : 'rgba(232, 121, 249, 0.32)';
         ctx.fillRect(sx, sy, sq, sq);
       }
 
@@ -2707,9 +2735,9 @@ function drawOpeningMiniBoard(board, lastMove, flipped = false) {
     const head = 8;
 
     ctx.save();
-    ctx.strokeStyle = '#39ff14';
-    ctx.fillStyle = '#39ff14';
-    ctx.globalAlpha = 0.85;
+    ctx.strokeStyle = arrowColor;
+    ctx.fillStyle = arrowColor;
+    ctx.globalAlpha = 0.88;
     ctx.lineWidth = 3;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -2727,22 +2755,54 @@ function drawOpeningMiniBoard(board, lastMove, flipped = false) {
   }
 }
 
+function syncSecretOpeningsBadges() {
+  const unlocked = Boolean(APP.openings.secretsUnlocked);
+  const visible = getVisibleOpenings(unlocked);
+  const badge = document.getElementById('openingsTotalBadge');
+  if (badge) {
+    badge.textContent = unlocked
+      ? `${visible.length} OPENINGS (16 SECRET UNLOCKED)`
+      : `${visible.length} OPENINGS`;
+  }
+  const lockedHint = document.getElementById('secretLockedHint');
+  if (lockedHint) lockedHint.classList.toggle('hidden', unlocked);
+
+  const vaultBtn = document.getElementById('btnOpenSecretVault');
+  if (vaultBtn) vaultBtn.classList.toggle('hidden', !unlocked);
+
+  const tableTitle = document.getElementById('opMasterTableTitle');
+  if (tableTitle) {
+    tableTitle.textContent = unlocked
+      ? `COMPLETE MASTER CHEATSHEET — ALL ${visible.length} OPENINGS (INCLUDING 16 SECRET TRAPS)`
+      : `COMPLETE MASTER CHEATSHEET — ALL ${visible.length} OPENINGS (CLICK ANY ROW TO VIEW BOARD)`;
+  }
+}
+
 function renderOpeningsCategoryTabs() {
   const wrap = document.getElementById('openingCategoryTabs');
   if (!wrap) return;
   wrap.innerHTML = '';
 
-  OPENING_CATEGORIES.forEach((cat) => {
+  const unlocked = Boolean(APP.openings.secretsUnlocked);
+  const visiblePool = getVisibleOpenings(unlocked);
+  const cats = unlocked ? [...OPENING_CATEGORIES, SECRET_CATEGORY] : OPENING_CATEGORIES;
+
+  cats.forEach((cat) => {
     const count =
       cat.id === 'all'
-        ? CHESS_OPENINGS.length
-        : CHESS_OPENINGS.filter((o) => o.category === cat.id).length;
+        ? visiblePool.length
+        : visiblePool.filter((o) => o.category === cat.id).length;
     const active = APP.openings.category === cat.id;
+    const isSecretTab = cat.id === 'secret';
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = active
-      ? 'px-2.5 py-1 rounded bg-teal-600 text-slate-950 border border-teal-200 text-xs font-bold cursor-pointer'
-      : 'px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-xs cursor-pointer';
+    btn.className = isSecretTab
+      ? active
+        ? 'px-2.5 py-1 rounded bg-fuchsia-600 text-white border border-amber-300 text-xs font-bold cursor-pointer'
+        : 'px-2.5 py-1 rounded bg-fuchsia-950 hover:bg-fuchsia-900 text-amber-200 border border-fuchsia-400 text-xs font-bold cursor-pointer'
+      : active
+        ? 'px-2.5 py-1 rounded bg-teal-600 text-slate-950 border border-teal-200 text-xs font-bold cursor-pointer'
+        : 'px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-xs cursor-pointer';
     btn.textContent = `${cat.label} (${count})`;
     btn.onclick = () => {
       APP.openings.category = cat.id;
@@ -2759,14 +2819,17 @@ function renderOpeningsList() {
   const countEl = document.getElementById('openingMatchCount');
   if (!listEl) return;
 
+  const unlocked = Boolean(APP.openings.secretsUnlocked);
+  const visiblePool = getVisibleOpenings(unlocked);
   const filtered = filterOpenings({
     query: APP.openings.query,
     category: APP.openings.category,
-    side: APP.openings.side
+    side: APP.openings.side,
+    includeSecrets: unlocked
   });
 
   if (countEl) {
-    countEl.textContent = `${filtered.length} / ${CHESS_OPENINGS.length} shown`;
+    countEl.textContent = `${filtered.length} / ${visiblePool.length} shown`;
   }
 
   listEl.innerHTML = '';
@@ -2783,12 +2846,20 @@ function renderOpeningsList() {
 
   filtered.forEach((op) => {
     const active = op.id === APP.openings.selectedId;
+    const isSec = Boolean(op.isSecret);
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = active
-      ? 'w-full text-left p-2.5 rounded-lg bg-teal-950/85 border-2 border-teal-400 cursor-pointer transition-colors'
-      : 'w-full text-left p-2.5 rounded-lg bg-slate-900/75 hover:bg-slate-800/90 border border-slate-700 cursor-pointer transition-colors';
+    btn.className = isSec
+      ? active
+        ? 'w-full text-left p-2.5 rounded-lg bg-fuchsia-950/90 border-2 border-amber-400 cursor-pointer transition-colors'
+        : 'w-full text-left p-2.5 rounded-lg bg-[#1d0e2b] hover:bg-fuchsia-950/70 border border-fuchsia-500/70 cursor-pointer transition-colors'
+      : active
+        ? 'w-full text-left p-2.5 rounded-lg bg-teal-950/85 border-2 border-teal-400 cursor-pointer transition-colors'
+        : 'w-full text-left p-2.5 rounded-lg bg-slate-900/75 hover:bg-slate-800/90 border border-slate-700 cursor-pointer transition-colors';
 
+    const secretTag = isSec
+      ? `<span class="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-bold shrink-0">★ #${op.secretIndex}</span>`
+      : '';
     const sideBadge =
       op.side === 'w'
         ? '<span class="px-1.5 py-0.5 rounded bg-amber-950 border border-amber-400/70 text-amber-200 text-[10px]">WHITE</span>'
@@ -2799,12 +2870,13 @@ function renderOpeningsList() {
     btn.innerHTML = `
       <div class="flex items-center justify-between gap-1.5">
         <div class="flex items-center gap-1.5 min-w-0">
-          <span class="px-1.5 py-0.5 rounded bg-slate-800 border border-teal-500/70 text-teal-300 font-mono text-[11px] font-bold shrink-0">${op.eco}</span>
+          ${secretTag}
+          <span class="px-1.5 py-0.5 rounded bg-slate-800 border ${isSec ? 'border-fuchsia-400 text-fuchsia-200' : 'border-teal-500/70 text-teal-300'} font-mono text-[11px] font-bold shrink-0">${op.eco}</span>
           <span class="font-bold text-sm text-slate-100 truncate">${op.name}</span>
         </div>
         ${sideBadge}
       </div>
-      <div class="font-mono text-xs text-teal-200/90 mt-1 truncate">${formatOpeningLine(op.moves)}</div>
+      <div class="font-mono text-xs ${isSec ? 'text-amber-200/95' : 'text-teal-200/90'} mt-1 truncate">${formatOpeningLine(op.moves)}</div>
       <div class="text-[11px] text-slate-400 mt-0.5 flex items-center justify-between gap-2">
         <span>${op.style}</span>
         <span>${op.difficulty}</span>
@@ -2920,15 +2992,23 @@ function renderOpeningsCheatsheetTab() {
     });
   }
 
+  const visiblePool = getVisibleOpenings(Boolean(APP.openings.secretsUnlocked));
   const masterBody = document.getElementById('opMasterTableBody');
-  if (masterBody && masterBody.children.length === 0) {
-    CHESS_OPENINGS.forEach((op) => {
+  if (masterBody && Number(masterBody.dataset.builtCount || 0) !== visiblePool.length) {
+    masterBody.innerHTML = '';
+    masterBody.dataset.builtCount = String(visiblePool.length);
+    visiblePool.forEach((op) => {
       const tr = document.createElement('tr');
-      tr.className = 'hover:bg-teal-950/60 cursor-pointer transition-colors';
+      tr.className = op.isSecret
+        ? 'hover:bg-fuchsia-950/70 bg-fuchsia-950/25 cursor-pointer transition-colors'
+        : 'hover:bg-teal-950/60 cursor-pointer transition-colors';
       tr.title = `Click to inspect ${op.name} on the interactive board`;
+      const namePrefix = op.isSecret
+        ? `<span class="px-1 py-0.5 mr-1 rounded bg-amber-500 text-slate-950 text-[10px] font-bold">★ #${op.secretIndex}</span>`
+        : '';
       tr.innerHTML = `
-        <td class="px-2 py-1.5 font-mono text-teal-300 font-bold whitespace-nowrap">${op.eco}</td>
-        <td class="px-2 py-1.5 font-bold text-slate-100 whitespace-nowrap">${op.name}</td>
+        <td class="px-2 py-1.5 font-mono ${op.isSecret ? 'text-fuchsia-300' : 'text-teal-300'} font-bold whitespace-nowrap">${op.eco}</td>
+        <td class="px-2 py-1.5 font-bold text-slate-100 whitespace-nowrap">${namePrefix}${op.name}</td>
         <td class="px-2 py-1.5 font-mono text-xs text-amber-200">${formatOpeningLine(op.moves)}</td>
         <td class="px-2 py-1.5 text-xs text-cyan-200 whitespace-nowrap">${op.style}</td>
         <td class="px-2 py-1.5 text-xs text-slate-300">${op.trapOrTip}</td>
@@ -2982,20 +3062,26 @@ function setOpeningsTab(tab) {
   }
 }
 
-function openOpeningsModal(openingId = null, ply = null) {
+function openOpeningsModal(openingId = null, ply = null, forceCategory = null) {
   hideAllModals();
-  if (openingId) {
-    const op = findOpeningById(openingId);
-    APP.openings.selectedId = op.id;
-    APP.openings.ply = ply !== null ? Math.min(op.moves.length, Math.max(0, ply)) : op.moves.length;
-    APP.openings.flipped = op.side === 'b';
-    APP.openings.category = 'all';
+  APP.openings.secretKeyBuffer = '';
+  if (forceCategory) {
+    APP.openings.category = forceCategory;
     APP.openings.query = '';
     const searchEl = document.getElementById('inputOpeningSearch');
     if (searchEl) searchEl.value = '';
   }
-  const badge = document.getElementById('openingsTotalBadge');
-  if (badge) badge.textContent = `${CHESS_OPENINGS.length} OPENINGS`;
+  if (openingId) {
+    const op = findOpeningById(openingId, Boolean(APP.openings.secretsUnlocked));
+    APP.openings.selectedId = op.id;
+    APP.openings.ply = ply !== null ? Math.min(op.moves.length, Math.max(0, ply)) : op.moves.length;
+    APP.openings.flipped = op.side === 'b';
+    if (!forceCategory) APP.openings.category = 'all';
+    APP.openings.query = '';
+    const searchEl = document.getElementById('inputOpeningSearch');
+    if (searchEl) searchEl.value = '';
+  }
+  syncSecretOpeningsBadges();
   const toggleBtn = document.getElementById('btnToggleLiveOpeningInModal');
   if (toggleBtn) toggleBtn.textContent = APP.openings.liveBookEnabled ? 'LIVE BOOK:ON' : 'LIVE BOOK:OFF';
 
@@ -3004,10 +3090,10 @@ function openOpeningsModal(openingId = null, ply = null) {
   SFX.play('select');
 }
 
-function loadOpeningIntoLiveMatch(opening, ply, targetVariant = 'classic') {
+function loadMovesSequenceIntoLiveMatch(label, eco, moves, ply, targetVariant = 'classic') {
   const variant = targetVariant === 'classic' ? 'classic' : 'standard';
-  const playPly = ply > 0 ? ply : opening.moves.length;
-  const built = buildOpeningPositionAtPly(opening, playPly, variant);
+  const playPly = ply > 0 ? ply : moves.length;
+  const built = buildMovesPositionAtPly(moves, playPly, variant);
   if (built.error || !built.mv) {
     SFX.play('error');
     return;
@@ -3053,12 +3139,242 @@ function loadOpeningIntoLiveMatch(opening, ply, targetVariant = 'classic') {
   }
 
   document.getElementById('statusMessage').textContent =
-    `Loaded ${opening.name} (${opening.eco}) at ply ${playPly}! Play on or click UNDO TURN anytime.`;
+    `Loaded ${label} (${eco}) at ply ${playPly}! Play on or click UNDO TURN anytime.`;
   SFX.play('branch');
 
   if (APP.mode === 'ai' && APP.mv.activePlayer === APP.aiColor && !(accounts.isAdmin() && APP.adminSandbox.godMode)) {
     runAITurn();
   }
+}
+
+function loadOpeningIntoLiveMatch(opening, ply, targetVariant = 'classic') {
+  loadMovesSequenceIntoLiveMatch(opening.name, opening.eco, opening.moves, ply, targetVariant);
+}
+
+/* ============================================================================
+ * Secret WWSSAADD Unlock & Counter-Every-Opening Vault Controller
+ * ============================================================================ */
+
+function unlockSecretsAndOpenCounterMenu(targetOpeningId = null) {
+  APP.openings.secretsUnlocked = true;
+  APP.openings.secretKeyBuffer = '';
+  try {
+    localStorage.setItem(SECRET_UNLOCK_STORAGE_KEY, '1');
+  } catch {
+    // ignore storage limits
+  }
+  syncSecretOpeningsBadges();
+  renderLiveOpeningDetector();
+
+  SFX.play('win');
+  SFX.play('branch');
+
+  const initialTarget =
+    targetOpeningId || APP.openings.lastDetectedId || APP.openings.selectedId || CHESS_OPENINGS[0].id;
+  openSecretCounterModal(initialTarget);
+}
+
+function relockSecrets() {
+  APP.openings.secretsUnlocked = false;
+  APP.openings.secretKeyBuffer = '';
+  if (APP.openings.category === 'secret') {
+    APP.openings.category = 'all';
+  }
+  try {
+    localStorage.removeItem(SECRET_UNLOCK_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+  document.getElementById('secretCounterModal').classList.add('hidden');
+  syncSecretOpeningsBadges();
+  renderLiveOpeningDetector();
+  SFX.play('undo');
+}
+
+function openSecretCounterModal(targetOpeningId = null) {
+  hideAllModals();
+  if (targetOpeningId) {
+    const op = findOpeningById(targetOpeningId, true);
+    const counter = getCounterForOpening(op);
+    APP.secretCounter.selectedOpeningId = op.id;
+    APP.secretCounter.ply = counter ? counter.moves.length : 0;
+    APP.secretCounter.flipped = counter ? counter.counterSide === 'b' : false;
+    APP.secretCounter.category = 'all';
+    APP.secretCounter.query = '';
+    const sEl = document.getElementById('inputSecretCounterSearch');
+    const cEl = document.getElementById('selectSecretCounterCategory');
+    if (sEl) sEl.value = '';
+    if (cEl) cEl.value = 'all';
+  } else {
+    const op = findOpeningById(APP.secretCounter.selectedOpeningId, true);
+    const counter = getCounterForOpening(op);
+    if (counter && APP.secretCounter.ply === 0) {
+      APP.secretCounter.ply = counter.moves.length;
+      APP.secretCounter.flipped = counter.counterSide === 'b';
+    }
+  }
+  const badge = document.getElementById('secretVaultBadge');
+  if (badge) {
+    badge.textContent = `${ALL_OPENINGS.length} COUNTERS • ${SECRET_OPENINGS.length} SECRET TRAPS`;
+  }
+  document.getElementById('secretCounterModal').classList.remove('hidden');
+  renderSecretCounterList();
+  SFX.play('select');
+}
+
+function renderSecretCounterList() {
+  const listEl = document.getElementById('secretCounterList');
+  const countEl = document.getElementById('secretCounterMatchCount');
+  if (!listEl) return;
+
+  const q = String(APP.secretCounter.query || '').trim().toLowerCase();
+  const cat = APP.secretCounter.category || 'all';
+
+  const matches = ALL_OPENINGS.filter((op) => {
+    if (cat !== 'all' && op.category !== cat) return false;
+    if (!q) return true;
+    const c = getCounterForOpening(op);
+    const cText = c ? `${c.counterName} ${c.whyItCrushes} ${c.blunderToAvoid}` : '';
+    return (
+      op.name.toLowerCase().includes(q) ||
+      op.eco.toLowerCase().includes(q) ||
+      op.style.toLowerCase().includes(q) ||
+      cText.toLowerCase().includes(q)
+    );
+  });
+
+  if (countEl) {
+    countEl.textContent = `${matches.length} / ${ALL_OPENINGS.length} counters`;
+  }
+
+  listEl.innerHTML = '';
+  if (matches.length === 0) {
+    listEl.innerHTML =
+      '<div class="p-4 text-center text-sm text-slate-400 italic">No counter matches that query. Try "Fried Liver", "London", "Sicilian", "Alien", or "Englund".</div>';
+    return;
+  }
+
+  if (!matches.some((o) => o.id === APP.secretCounter.selectedOpeningId)) {
+    const first = matches[0];
+    const c = getCounterForOpening(first);
+    APP.secretCounter.selectedOpeningId = first.id;
+    APP.secretCounter.ply = c ? c.moves.length : 0;
+    APP.secretCounter.flipped = c ? c.counterSide === 'b' : false;
+  }
+
+  matches.forEach((op) => {
+    const c = getCounterForOpening(op);
+    const active = op.id === APP.secretCounter.selectedOpeningId;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = active
+      ? 'w-full text-left p-2.5 rounded-lg bg-fuchsia-950/90 border-2 border-amber-400 cursor-pointer transition-colors'
+      : 'w-full text-left p-2.5 rounded-lg bg-slate-900/80 hover:bg-fuchsia-950/50 border border-slate-700 cursor-pointer transition-colors';
+
+    const secretPill = op.isSecret
+      ? `<span class="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-bold shrink-0">★ SECRET #${op.secretIndex}</span>`
+      : '';
+    const sidePill =
+      c && c.counterSide === 'w'
+        ? '<span class="px-1.5 py-0.5 rounded bg-amber-950 border border-amber-400/70 text-amber-200 text-[10px] shrink-0">AS WHITE</span>'
+        : '<span class="px-1.5 py-0.5 rounded bg-cyan-950 border border-cyan-400/70 text-cyan-200 text-[10px] shrink-0">AS BLACK</span>';
+
+    btn.innerHTML = `
+      <div class="flex items-center justify-between gap-1.5">
+        <div class="flex items-center gap-1.5 min-w-0">
+          ${secretPill}
+          <span class="font-mono text-[11px] text-rose-300 font-bold shrink-0">${op.eco}</span>
+          <span class="font-bold text-xs sm:text-sm text-slate-100 truncate">vs ${op.name}</span>
+        </div>
+        ${sidePill}
+      </div>
+      <div class="text-xs text-emerald-300 font-bold mt-1 truncate">⚡ ${c ? c.counterName : 'Counter Line'}</div>
+      <div class="font-mono text-[11px] text-fuchsia-200/85 mt-0.5 truncate">${c ? formatOpeningLine(c.moves) : ''}</div>
+    `;
+    btn.onclick = () => {
+      APP.secretCounter.selectedOpeningId = op.id;
+      APP.secretCounter.ply = c ? c.moves.length : 0;
+      APP.secretCounter.flipped = c ? c.counterSide === 'b' : false;
+      renderSecretCounterList();
+      renderSecretCounterDetail();
+      SFX.play('select');
+    };
+    listEl.appendChild(btn);
+  });
+
+  renderSecretCounterDetail();
+}
+
+function renderSecretCounterDetail() {
+  const op = findOpeningById(APP.secretCounter.selectedOpeningId, true);
+  const counter = getCounterForOpening(op);
+  if (!op || !counter) return;
+
+  const maxPly = counter.moves.length;
+  APP.secretCounter.ply = Math.max(0, Math.min(maxPly, APP.secretCounter.ply));
+
+  document.getElementById('scTargetOpening').textContent =
+    `VS OPPONENT: ${op.isSecret ? `★ SECRET TRAP #${op.secretIndex} — ` : ''}${op.name} (${op.eco})`;
+  document.getElementById('scCounterTitle').textContent = counter.counterName;
+
+  const badgeWrap = document.getElementById('scCounterSideBadge');
+  if (badgeWrap) {
+    badgeWrap.innerHTML = `
+      <span class="px-2 py-0.5 rounded ${counter.counterSide === 'w' ? 'bg-amber-950 border-amber-400 text-amber-200' : 'bg-cyan-950 border-cyan-400 text-cyan-200'} border font-bold">
+        COUNTER AS ${counter.counterSide === 'w' ? 'WHITE' : 'BLACK'}
+      </span>
+      <span class="px-2 py-0.5 rounded bg-fuchsia-950 border border-fuchsia-400 text-fuchsia-200">${op.style}</span>
+      ${op.isSecret ? `<span class="px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-bold">★ SECRET TRAP #${op.secretIndex}</span>` : ''}
+    `;
+  }
+
+  document.getElementById('scPlyIndicator').textContent = `Ply ${APP.secretCounter.ply}/${maxPly}`;
+
+  const built = buildMovesPositionAtPly(counter.moves, APP.secretCounter.ply, 'classic');
+  if (built.board) {
+    drawOpeningMiniBoard(built.board, built.lastMove, APP.secretCounter.flipped, 'secretCounterCanvas', '#e879f9');
+  }
+
+  const chipsEl = document.getElementById('scMoveChips');
+  if (chipsEl) {
+    chipsEl.innerHTML = '';
+    counter.moves.forEach((step, idx) => {
+      const targetPly = idx + 1;
+      const isCurrent = targetPly === APP.secretCounter.ply;
+      const isPlayed = targetPly <= APP.secretCounter.ply;
+      const moveNum = Math.floor(idx / 2) + 1;
+      const prefix = idx % 2 === 0 ? `${moveNum}. ` : `${moveNum}...`;
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = isCurrent
+        ? 'px-2 py-0.5 rounded bg-fuchsia-500 text-white border border-amber-300 font-mono text-xs font-bold cursor-pointer'
+        : isPlayed
+          ? 'px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-fuchsia-200 border border-fuchsia-500/60 font-mono text-xs cursor-pointer'
+          : 'px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-slate-400 border border-slate-700 font-mono text-xs cursor-pointer';
+      chip.textContent = `${prefix}${step.san}`;
+      chip.onclick = () => {
+        APP.secretCounter.ply = targetPly;
+        renderSecretCounterDetail();
+        SFX.play('select');
+      };
+      chipsEl.appendChild(chip);
+    });
+  }
+
+  const noteEl = document.getElementById('scCurrentMoveNote');
+  if (noteEl) {
+    if (APP.secretCounter.ply === 0) {
+      noteEl.textContent = 'Starting position — click ">" or any counter move chip above to step through the refutation!';
+    } else {
+      const curStep = counter.moves[APP.secretCounter.ply - 1];
+      const moveNum = Math.floor((APP.secretCounter.ply - 1) / 2) + 1;
+      const who = (APP.secretCounter.ply - 1) % 2 === 0 ? `Move ${moveNum}. ${curStep.san} (White)` : `Move ${moveNum}...${curStep.san} (Black)`;
+      noteEl.textContent = `${who}: ${curStep.note}`;
+    }
+  }
+
+  document.getElementById('scWhyCrushes').textContent = counter.whyItCrushes;
+  document.getElementById('scBlunderAvoid').textContent = counter.blunderToAvoid;
 }
 
 function renderLiveOpeningDetector() {
@@ -3075,8 +3391,10 @@ function renderLiveOpeningDetector() {
   chip.classList.toggle('flex', shouldShow);
   if (!shouldShow) return;
 
+  const unlocked = Boolean(APP.openings.secretsUnlocked);
+  const visibleCount = getVisibleOpenings(unlocked).length;
   const ucis = extractUciHistoryFromMoveLog(APP.mv.moveLog);
-  const det = detectOpeningFromUciSequence(ucis);
+  const det = detectOpeningFromUciSequence(ucis, unlocked);
   const nameEl = document.getElementById('liveOpeningName');
   const nextEl = document.getElementById('liveOpeningNext');
 
@@ -3084,7 +3402,8 @@ function renderLiveOpeningDetector() {
     APP.openings.lastDetectedId = det.matched.id;
     APP.openings.lastDetectedPly = Math.min(det.matched.moves.length, det.matchedPlies);
     if (nameEl) {
-      nameEl.textContent = `${det.matched.name} (${det.matched.eco})`;
+      const secretPrefix = det.matched.isSecret ? '★ ' : '';
+      nameEl.textContent = `${secretPrefix}${det.matched.name} (${det.matched.eco})`;
     }
     if (nextEl) {
       if (det.continuations.length > 0) {
@@ -3105,14 +3424,14 @@ function renderLiveOpeningDetector() {
     if (nameEl) {
       nameEl.textContent =
         ucis.length === 0
-          ? `Opening Book Ready (${CHESS_OPENINGS.length} Lines)`
+          ? `Opening Book Ready (${visibleCount} Lines)`
           : 'Custom / Out-of-Book Position';
     }
     if (nextEl) {
       if (det.continuations.length > 0) {
         nextEl.textContent = `Try: ${det.continuations.slice(0, 4).map((c) => `1. ${c.san}`).join(' • ')} (click [O])`;
       } else {
-        nextEl.textContent = 'Click to browse all 63 opening guides & cheatsheets [O]';
+        nextEl.textContent = `Click to browse all ${visibleCount} opening guides & cheatsheets [O]`;
       }
     }
   }
@@ -3955,8 +4274,18 @@ function bindUIControls() {
     setOpeningsTab('cheatsheet');
     SFX.play('select');
   };
+  document.getElementById('btnOpenSecretVault').onclick = () => {
+    openSecretCounterModal(APP.openings.lastDetectedId || APP.openings.selectedId);
+  };
   document.getElementById('inputOpeningSearch').oninput = function () {
-    APP.openings.query = this.value || '';
+    const raw = String(this.value || '');
+    if (raw.toLowerCase().includes(SECRET_UNLOCK_CODE)) {
+      this.value = '';
+      APP.openings.query = '';
+      unlockSecretsAndOpenCounterMenu(APP.openings.lastDetectedId || APP.openings.selectedId);
+      return;
+    }
+    APP.openings.query = raw;
     renderOpeningsList();
   };
   document.getElementById('selectOpeningSide').onchange = function () {
@@ -3998,6 +4327,89 @@ function bindUIControls() {
   document.getElementById('btnOpPractice5D').onclick = () => {
     const op = findOpeningById(APP.openings.selectedId);
     loadOpeningIntoLiveMatch(op, APP.openings.ply, 'standard');
+  };
+
+  // Secret Counter-Every-Opening Vault Controls
+  document.getElementById('btnCloseSecretCounter').onclick = () => {
+    document.getElementById('secretCounterModal').classList.add('hidden');
+  };
+  document.getElementById('btnSecretCounterCurrent').onclick = () => {
+    const ucis = APP.mv ? extractUciHistoryFromMoveLog(APP.mv.moveLog) : [];
+    const det = detectOpeningFromUciSequence(ucis, true);
+    if (det.matched) {
+      openSecretCounterModal(det.matched.id);
+    } else {
+      APP.secretCounter.query = '';
+      APP.secretCounter.category = 'all';
+      document.getElementById('inputSecretCounterSearch').value = '';
+      document.getElementById('selectSecretCounterCategory').value = 'all';
+      renderSecretCounterList();
+      document.getElementById('secretUnlockBanner').textContent =
+        'No active opening played on the board yet — browse or search any of the 79 counters below!';
+      SFX.play('select');
+    }
+  };
+  document.getElementById('btnSecretJumpTraps').onclick = () => {
+    openOpeningsModal(SECRET_OPENINGS[0].id, SECRET_OPENINGS[0].moves.length, 'secret');
+  };
+  document.getElementById('btnSecretRelock').onclick = () => {
+    relockSecrets();
+  };
+  document.getElementById('inputSecretCounterSearch').oninput = function () {
+    APP.secretCounter.query = this.value || '';
+    renderSecretCounterList();
+  };
+  document.getElementById('selectSecretCounterCategory').onchange = function () {
+    APP.secretCounter.category = this.value || 'all';
+    renderSecretCounterList();
+    SFX.play('select');
+  };
+  document.getElementById('btnScFirst').onclick = () => {
+    APP.secretCounter.ply = 0;
+    renderSecretCounterDetail();
+    SFX.play('select');
+  };
+  document.getElementById('btnScPrev').onclick = () => {
+    APP.secretCounter.ply = Math.max(0, APP.secretCounter.ply - 1);
+    renderSecretCounterDetail();
+    SFX.play('select');
+  };
+  document.getElementById('btnScNext').onclick = () => {
+    const op = findOpeningById(APP.secretCounter.selectedOpeningId, true);
+    const c = getCounterForOpening(op);
+    if (!c) return;
+    APP.secretCounter.ply = Math.min(c.moves.length, APP.secretCounter.ply + 1);
+    renderSecretCounterDetail();
+    SFX.play('move');
+  };
+  document.getElementById('btnScLast').onclick = () => {
+    const op = findOpeningById(APP.secretCounter.selectedOpeningId, true);
+    const c = getCounterForOpening(op);
+    if (!c) return;
+    APP.secretCounter.ply = c.moves.length;
+    renderSecretCounterDetail();
+    SFX.play('select');
+  };
+  document.getElementById('btnScFlip').onclick = () => {
+    APP.secretCounter.flipped = !APP.secretCounter.flipped;
+    renderSecretCounterDetail();
+    SFX.play('select');
+  };
+  document.getElementById('btnScPractice2D').onclick = () => {
+    const op = findOpeningById(APP.secretCounter.selectedOpeningId, true);
+    const c = getCounterForOpening(op);
+    if (!op || !c) return;
+    loadMovesSequenceIntoLiveMatch(`Counter vs ${op.name}: ${c.counterName}`, op.eco, c.moves, APP.secretCounter.ply, 'classic');
+  };
+  document.getElementById('btnScPractice5D').onclick = () => {
+    const op = findOpeningById(APP.secretCounter.selectedOpeningId, true);
+    const c = getCounterForOpening(op);
+    if (!op || !c) return;
+    loadMovesSequenceIntoLiveMatch(`Counter vs ${op.name}: ${c.counterName}`, op.eco, c.moves, APP.secretCounter.ply, 'standard');
+  };
+  document.getElementById('btnScInspectOriginal').onclick = () => {
+    const op = findOpeningById(APP.secretCounter.selectedOpeningId, true);
+    openOpeningsModal(op.id, op.moves.length, op.isSecret ? 'secret' : 'all');
   };
 
   document.getElementById('btnTutorial').onclick = () => {
@@ -4090,6 +4502,7 @@ function bindUIControls() {
       'menuModal',
       'tutorialModal',
       'openingsModal',
+      'secretCounterModal',
       'friendsModal',
       'multiplayerModal',
       'incomingChallengeModal',
@@ -4098,19 +4511,49 @@ function bindUIControls() {
       'accountModal'
     ].some((id) => !document.getElementById(id).classList.contains('hidden'));
 
-    // Arrow-key move stepping while browsing the Openings Guide Explorer
-    if (!document.getElementById('openingsModal').classList.contains('hidden') && APP.openings.tab === 'explorer') {
+    // Secret Cheat Code (`wwssaadd`) while browsing the Openings Dictionary!
+    if (!document.getElementById('openingsModal').classList.contains('hidden')) {
+      if (e.key && e.key.length === 1 && /^[a-zA-Z]$/.test(e.key)) {
+        APP.openings.secretKeyBuffer = (APP.openings.secretKeyBuffer + e.key.toLowerCase()).slice(-SECRET_UNLOCK_CODE.length);
+        if (APP.openings.secretKeyBuffer === SECRET_UNLOCK_CODE) {
+          e.preventDefault();
+          unlockSecretsAndOpenCounterMenu(APP.openings.lastDetectedId || APP.openings.selectedId);
+          return;
+        }
+      }
+      if (APP.openings.tab === 'explorer') {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          APP.openings.ply = Math.max(0, APP.openings.ply - 1);
+          renderOpeningDetail();
+          return;
+        }
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          const op = findOpeningById(APP.openings.selectedId, Boolean(APP.openings.secretsUnlocked));
+          APP.openings.ply = Math.min(op.moves.length, APP.openings.ply + 1);
+          renderOpeningDetail();
+          return;
+        }
+      }
+    }
+
+    // Arrow-key move stepping inside the Secret Counter Vault
+    if (!document.getElementById('secretCounterModal').classList.contains('hidden')) {
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        APP.openings.ply = Math.max(0, APP.openings.ply - 1);
-        renderOpeningDetail();
+        APP.secretCounter.ply = Math.max(0, APP.secretCounter.ply - 1);
+        renderSecretCounterDetail();
         return;
       }
       if (e.key === 'ArrowRight') {
         e.preventDefault();
-        const op = findOpeningById(APP.openings.selectedId);
-        APP.openings.ply = Math.min(op.moves.length, APP.openings.ply + 1);
-        renderOpeningDetail();
+        const op = findOpeningById(APP.secretCounter.selectedOpeningId, true);
+        const c = getCounterForOpening(op);
+        if (c) {
+          APP.secretCounter.ply = Math.min(c.moves.length, APP.secretCounter.ply + 1);
+          renderSecretCounterDetail();
+        }
         return;
       }
     }
@@ -4281,6 +4724,9 @@ async function boot() {
   try {
     const stored = localStorage.getItem(THEME_STORAGE_KEY);
     if (stored && THEME_ORDER.includes(stored)) savedTheme = stored;
+    if (localStorage.getItem(SECRET_UNLOCK_STORAGE_KEY) === '1') {
+      APP.openings.secretsUnlocked = true;
+    }
   } catch {
     // ignore
   }
