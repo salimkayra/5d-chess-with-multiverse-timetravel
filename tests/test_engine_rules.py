@@ -1093,11 +1093,22 @@ def test_all_63_chess_openings_cheatsheet_and_live_book_detector() -> None:
         assert.ok(afterSicilian.continuations.some((c) => c.san === 'Nf3'));
         assert.ok(afterSicilian.continuations.some((c) => c.san === 'c3'));
 
-        // Verify filtering across ECO codes, categories, and sides
+        // Verify filtering across ECO codes, categories, sides, and difficulties (Beginner/Intermediate/Advanced)
         assert.equal(filterOpenings({ query: 'B90' }).length, 1);
         assert.equal(filterOpenings({ category: '5d' }).length, 4);
         assert.ok(filterOpenings({ category: 'gambits' }).length >= 9);
-        assert.ok(filterOpenings({ side: 'b' }).every((o) => o.side === 'b' || o.side === 'both'));
+        const whiteOps = filterOpenings({ side: 'w' });
+        const blackOps = filterOpenings({ side: 'b' });
+        assert.ok(whiteOps.length > 0 && whiteOps.every((o) => o.side === 'w' || o.side === 'both'));
+        assert.ok(blackOps.length > 0 && blackOps.every((o) => o.side === 'b' || o.side === 'both'));
+        for (const lvl of ['Beginner', 'Intermediate', 'Advanced']) {
+          const byLvl = filterOpenings({ difficulty: lvl });
+          assert.ok(byLvl.length > 0 && byLvl.every((o) => o.difficulty === lvl), 'Difficulty filter failed for ' + lvl);
+        }
+        const blackAdv = filterOpenings({ side: 'b', difficulty: 'Advanced' });
+        assert.ok(blackAdv.length > 0 && blackAdv.every((o) => (o.side === 'b' || o.side === 'both') && o.difficulty === 'Advanced'));
+        const whiteBegSecrets = filterOpenings({ side: 'w', difficulty: 'Beginner', includeSecrets: true });
+        assert.ok(whiteBegSecrets.some((o) => o.isSecret));
         assert.ok(formatOpeningLine(CHESS_OPENINGS[0].moves).startsWith('1. e4 e5 2. Nf3'));
         """
     )
