@@ -24,6 +24,17 @@ export const PIECE_MOVEMENT_HINTS = {
   D: 'All 4 axes equally (quadragonal): File + Rank + Time + Timeline at once.'
 };
 
+export const CLASSIC_MOVEMENT_HINTS = {
+  R: 'Classic 2D: slides any distance along Files (X) or Ranks (Y).',
+  B: 'Classic 2D: slides any distance along board diagonals.',
+  N: 'Classic 2D: jumps in an L-shape (2 squares + 1 square), leaping over pieces.',
+  Q: 'Classic 2D: slides any distance horizontally, vertically, or diagonally.',
+  K: 'Classic 2D: steps 1 square in any direction + Kingside (O-O) / Queenside (O-O-O) castling.',
+  P: 'Classic 2D: moves 1 forward (2 on first move), captures diagonally, En Passant & promotion.',
+  U: '5D Fairy piece (switches to classic diagonal when painted in Normal Chess).',
+  D: '5D Fairy piece (switches to classic diagonal when painted in Normal Chess).'
+};
+
 // High-visibility Neon Axis Colors (Normal = Green, Time = Purple, Multiverse = Blue)
 export const AXIS_MOVE_COLORS = {
   dark: {
@@ -68,10 +79,16 @@ export const PIECE_VALUES = {
 };
 
 export const GAME_VARIANTS = {
+  classic: {
+    id: 'classic',
+    name: 'Normal Chess (Classic 2D)',
+    shortLabel: 'NORMAL CHESS',
+    description: 'Classic single-board 8x8 chess with standard rules—no time travel or parallel timelines.'
+  },
   standard: {
     id: 'standard',
     name: 'Standard 5D (8x8)',
-    shortLabel: 'STANDARD',
+    shortLabel: 'STANDARD 5D',
     description: 'Classic 8x8 chess pieces across 4D space, turns, and branching timelines.'
   },
   fairy: {

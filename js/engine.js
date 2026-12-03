@@ -76,10 +76,10 @@ export function formatTimeline(l) {
 // Spatial:  (L0 T1) Pe2→e4  /  (L0 T1) O-O
 // Parallel: (L0 T2) Rh7>(L-1 T2)h7
 // Branch:   (L0 T3) Ne7>>(L0 T1)f7
-export function formatMoveNotation(move) {
-  const originPrefix = `(${formatTimeline(move.from.l)} T${move.from.t})`;
-  if (move.castling === 'K') return `${originPrefix} O-O`;
-  if (move.castling === 'Q') return `${originPrefix} O-O-O`;
+export function formatMoveNotation(move, isClassic = false) {
+  const originPrefix = isClassic ? '' : `(${formatTimeline(move.from.l)} T${move.from.t}) `;
+  if (move.castling === 'K') return `${originPrefix}O-O`;
+  if (move.castling === 'Q') return `${originPrefix}O-O-O`;
 
   const pieceSym = move.pieceType === 'P' ? '' : move.pieceType;
   const fromSq = squareName(move.from.x, move.from.y);
@@ -89,12 +89,12 @@ export function formatMoveNotation(move) {
   const ep = move.enPassant ? ' e.p.' : '';
 
   if (move.isSpatial) {
-    return `${originPrefix} ${pieceSym}${fromSq}${cap || '→'}${toSq}${promo}${ep}`;
+    return `${originPrefix}${pieceSym}${fromSq}${cap || '→'}${toSq}${promo}${ep}`;
   }
 
   const op = move.isBranch ? '>>' : '>';
   const destPrefix = `(${formatTimeline(move.to.l)} T${move.to.t})`;
-  return `${originPrefix} ${pieceSym}${fromSq}${op}${destPrefix}${cap}${toSq}${promo}`;
+  return `${originPrefix}${pieceSym}${fromSq}${op}${destPrefix}${cap}${toSq}${promo}`;
 }
 
 export class Board {
@@ -141,6 +141,12 @@ export class Multiverse {
   }
 
   static createVariant(variant = 'standard') {
+    if (variant === 'classic') {
+      const mv = new Multiverse('classic');
+      mv.addBoard(new Board(0, 1, 'w', createStandardGrid(), true));
+      return mv;
+    }
+
     if (variant === 'fairy') {
       const mv = new Multiverse('fairy');
       mv.addBoard(new Board(0, 1, 'w', createFairyGrid(), true));
@@ -212,6 +218,10 @@ export class Multiverse {
 
   getBoard(l, t, color) {
     return this.boards.get(`${l},${t},${color}`) || null;
+  }
+
+  isClassicMode() {
+    return this.variant === 'classic';
   }
 
   // +1 Active Timeline Rule: active l in [-min(B, W + 1), +min(W, B + 1)]
@@ -564,16 +574,18 @@ export function generatePieceMovesFromBoard(mv, board, x, y, includeCastling = t
 
   // 1. Sliding Pieces:
   // Rook [1], Bishop [2], Unicorn [3] (triagonal), Dragon [4] (quadragonal), Queen [1, 2, 3, 4]
+  const isClassic = mv.variant === 'classic';
   const slideAxes =
     piece.type === 'R' ? [1] :
     piece.type === 'B' ? [2] :
-    piece.type === 'U' ? [3] :
-    piece.type === 'D' ? [4] :
+    piece.type === 'U' ? (isClassic ? [2] : [3]) :
+    piece.type === 'D' ? (isClassic ? [2] : [4]) :
     piece.type === 'Q' ? [1, 2, 3, 4] : null;
 
   if (slideAxes) {
-    const maxStep = Math.max(8, board.t + 8, mv.maxWhiteL - mv.minBlackL + 2);
+    const maxStep = isClassic ? 7 : Math.max(8, board.t + 8, mv.maxWhiteL - mv.minBlackL + 2);
     for (const dir of DIRS_4D) {
+      if (isClassic && (dir.dt !== 0 || dir.dl !== 0)) continue;
       if (!slideAxes.includes(dir.axes)) continue;
       const rayPath = [];
       for (let step = 1; step <= maxStep; step++) {
@@ -596,9 +608,10 @@ export function generatePieceMovesFromBoard(mv, board, x, y, includeCastling = t
     }
   }
 
-  // 2. King: 1 step in all 80 4D vectors + Symmetric Spatial Castling (guarded against 4D checks)
+  // 2. King: 1 step in all 80 4D vectors (or 8 spatial in Classic) + Symmetric Castling
   if (piece.type === 'K') {
     for (const dir of DIRS_4D) {
+      if (isClassic && (dir.dt !== 0 || dir.dl !== 0)) continue;
       const nx = x + dir.dx;
       const ny = y + dir.dy;
       const nt = board.t + dir.dt;
@@ -637,9 +650,10 @@ export function generatePieceMovesFromBoard(mv, board, x, y, includeCastling = t
     }
   }
 
-  // 3. Knight: 48 4D (2, 1) leaps
+  // 3. Knight: 48 4D (2, 1) leaps (or 8 classic 2D L-leaps in Normal Chess)
   if (piece.type === 'N') {
     for (const jmp of KNIGHT_JUMPS_4D) {
+      if (isClassic && (jmp.dt !== 0 || jmp.dl !== 0)) continue;
       const nx = x + jmp.dx;
       const ny = y + jmp.dy;
       const nt = board.t + jmp.dt;
@@ -654,7 +668,7 @@ export function generatePieceMovesFromBoard(mv, board, x, y, includeCastling = t
     }
   }
 
-  // 4. Symmetric White & Black Pawns: Spatial (x, y) + En Passant + Multiverse (t, l)
+  // 4. Symmetric White & Black Pawns: Spatial (x, y) + En Passant (+ Multiverse in 5D Chess)
   if (piece.type === 'P') {
     const fwdY = color === 'w' ? -1 : 1;
     const startY = color === 'w' ? 6 : 1;
@@ -692,35 +706,45 @@ export function generatePieceMovesFromBoard(mv, board, x, y, includeCastling = t
       }
     }
 
-    // Cross-timeline forward step (dl = fwdL, strict first-move double-step dl = 2 * fwdL)
-    const nl1 = board.l + fwdL;
-    const tb1 = mv.getBoard(nl1, board.t, color);
-    if (tb1 && !tb1.grid[y][x]) {
-      pushMove(nl1, board.t, x, y);
-      if (!piece.hasMoved) {
-        const nl2 = board.l + fwdL * 2;
-        const tb2 = mv.getBoard(nl2, board.t, color);
-        if (tb2 && !tb2.grid[y][x]) {
-          pushMove(nl2, board.t, x, y, {
-            rayPath: [{ l: nl1, t: board.t, x, y, key: tb1.key }]
-          });
+    // Cross-timeline forward step & multiverse captures (5D Chess only)
+    if (!isClassic) {
+      const nl1 = board.l + fwdL;
+      const tb1 = mv.getBoard(nl1, board.t, color);
+      if (tb1 && !tb1.grid[y][x]) {
+        pushMove(nl1, board.t, x, y);
+        if (!piece.hasMoved) {
+          const nl2 = board.l + fwdL * 2;
+          const tb2 = mv.getBoard(nl2, board.t, color);
+          if (tb2 && !tb2.grid[y][x]) {
+            pushMove(nl2, board.t, x, y, {
+              rayPath: [{ l: nl1, t: board.t, x, y, key: tb1.key }]
+            });
+          }
         }
       }
-    }
 
-    // Multiverse diagonal capture (dt = ±1, dl = fwdL) on existing same-color boards
-    for (const dt of [-1, 1]) {
-      const ntCap = board.t + dt;
-      if (ntCap >= 1) {
-        const tbCap = mv.getBoard(nl1, ntCap, color);
-        if (tbCap) {
-          const occ = tbCap.grid[y][x];
-          if (occ && occ.color !== color) {
-            pushMove(nl1, ntCap, x, y);
+      // Multiverse diagonal capture (dt = ±1, dl = fwdL) on existing same-color boards
+      for (const dt of [-1, 1]) {
+        const ntCap = board.t + dt;
+        if (ntCap >= 1) {
+          const tbCap = mv.getBoard(nl1, ntCap, color);
+          if (tbCap) {
+            const occ = tbCap.grid[y][x];
+            if (occ && occ.color !== color) {
+              pushMove(nl1, ntCap, x, y);
+            }
           }
         }
       }
     }
+  }
+
+  if (options.filterChecks && isClassic) {
+    return moves.filter((m) => {
+      const sim = mv.clone();
+      applyMoveToMultiverse(sim, m, false);
+      return getPostSubmitViolations(sim).length === 0;
+    });
   }
 
   return moves;
@@ -759,18 +783,38 @@ export function applyMoveToMultiverse(mv, move, stagedTag = true) {
 
     const ns = nextSlot(originBoard.t, move.color);
     const newBoard = new Board(originBoard.l, ns.t, ns.color, nextGrid, true, nextEp);
-    mv.addBoard(newBoard);
 
-    mv.moveArrows.push({
-      fromKey: originBoard.key,
-      fromX: move.from.x,
-      fromY: move.from.y,
-      toKey: newBoard.key,
-      toX: move.to.x,
-      toY: move.to.y,
-      kind: 'spatial',
-      staged: stagedTag
-    });
+    if (mv.variant === 'classic') {
+      // Classic Normal Chess keeps a single live 8x8 board (full undo preserved via turnHistory snapshots)
+      mv.boards.clear();
+      mv.timelines.clear();
+      mv.branchLinks = [];
+      mv.addBoard(newBoard);
+      mv.moveArrows = [
+        {
+          fromKey: newBoard.key,
+          fromX: move.from.x,
+          fromY: move.from.y,
+          toKey: newBoard.key,
+          toX: move.to.x,
+          toY: move.to.y,
+          kind: 'spatial',
+          staged: stagedTag
+        }
+      ];
+    } else {
+      mv.addBoard(newBoard);
+      mv.moveArrows.push({
+        fromKey: originBoard.key,
+        fromX: move.from.x,
+        fromY: move.from.y,
+        toKey: newBoard.key,
+        toX: move.to.x,
+        toY: move.to.y,
+        kind: 'spatial',
+        staged: stagedTag
+      });
+    }
   } else if (targetBoard.isPlayable) {
     // Non-branching cross-timeline jump: advances BOTH origin and destination timelines
     originBoard.isPlayable = false;

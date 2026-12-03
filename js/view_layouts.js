@@ -105,6 +105,36 @@ export function computeViewLayout(mv, viewMode = 'grid2d', opts = {}) {
   const posByKey = new Map();
   let presentBeam = null;
 
+  // Classic Normal Chess: keep the single 8x8 board anchored dead-center at world (0, 0)
+  if (mv.variant === 'classic') {
+    for (const board of mv.boards.values()) {
+      const wx = -BOARD_PX / 2;
+      const wy = -BOARD_PX / 2;
+      const entry = { board, wx, wy, rowIndex: 0, colIndex: 0 };
+      entries.push(entry);
+      posByKey.set(board.key, entry);
+    }
+    return {
+      mode: 'grid2d',
+      isClassic: true,
+      entries,
+      posByKey,
+      timelines,
+      turns,
+      activeTimeline: 0,
+      activeTurn: present.t,
+      sliceColor,
+      presentBeam: null,
+      hiddenMoveCounts: computeHiddenMoveCounts(selected, posByKey),
+      bounds: {
+        minX: -BOARD_PX / 2 - 24,
+        maxX: BOARD_PX / 2 + 24,
+        minY: -BOARD_PX / 2 - 34,
+        maxY: BOARD_PX / 2 + 24
+      }
+    };
+  }
+
   if (viewMode === 'history') {
     const chain = mv.timelines.get(activeTimeline) || [];
     const showOpp = Boolean(opts.historyShowOpponent);
