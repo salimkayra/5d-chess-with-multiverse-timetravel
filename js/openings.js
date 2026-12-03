@@ -1522,18 +1522,31 @@ export function findOpeningById(id, includeSecrets = true) {
   return pool.find((o) => o.id === id) || pool[0];
 }
 
-export function filterOpenings({ query = '', category = 'all', side = 'all', includeSecrets = false } = {}) {
+export const OPENING_DIFFICULTIES = ['Beginner', 'Intermediate', 'Advanced'];
+
+export function filterOpenings({
+  query = '',
+  category = 'all',
+  side = 'all',
+  difficulty = 'all',
+  includeSecrets = false
+} = {}) {
   const q = String(query || '').trim().toLowerCase();
+  const diffNorm = String(difficulty || 'all').trim().toLowerCase();
   const pool = getVisibleOpenings(includeSecrets);
   return pool.filter((op) => {
     if (category && category !== 'all' && op.category !== category) return false;
     if (side && side !== 'all' && op.side !== side && op.side !== 'both') return false;
+    if (diffNorm && diffNorm !== 'all' && String(op.difficulty || '').toLowerCase() !== diffNorm) {
+      return false;
+    }
     if (!q) return true;
     const lineStr = op.moves.map((m) => m.san).join(' ').toLowerCase();
     return (
       op.name.toLowerCase().includes(q) ||
       op.eco.toLowerCase().includes(q) ||
       op.style.toLowerCase().includes(q) ||
+      op.difficulty.toLowerCase().includes(q) ||
       op.summary.toLowerCase().includes(q) ||
       op.whitePlan.toLowerCase().includes(q) ||
       op.blackPlan.toLowerCase().includes(q) ||

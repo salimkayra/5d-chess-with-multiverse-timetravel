@@ -187,6 +187,7 @@ const APP = {
     tab: 'explorer', // 'explorer' | 'cheatsheet'
     category: 'all',
     side: 'all',
+    difficulty: 'all',
     query: '',
     selectedId: CHESS_OPENINGS[0].id,
     ply: CHESS_OPENINGS[0].moves.length,
@@ -2778,20 +2779,103 @@ function syncSecretOpeningsBadges() {
   }
 }
 
+function renderOpeningsSideAndDifficultyFilters() {
+  const unlocked = Boolean(APP.openings.secretsUnlocked);
+
+  const sideWrap = document.getElementById('openingSideFilterPills');
+  if (sideWrap) {
+    sideWrap.innerHTML = '';
+    const sideOptions = [
+      { id: 'all', label: 'ALL SIDES', activeCls: 'bg-teal-600 text-slate-950 border-teal-200', idleCls: 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600' },
+      { id: 'w', label: 'WHITE OPENINGS', activeCls: 'bg-amber-500 text-slate-950 border-amber-200', idleCls: 'bg-amber-950/60 hover:bg-amber-900/70 text-amber-200 border-amber-500/60' },
+      { id: 'b', label: 'BLACK OPENINGS', activeCls: 'bg-cyan-500 text-slate-950 border-cyan-200', idleCls: 'bg-cyan-950/60 hover:bg-cyan-900/70 text-cyan-200 border-cyan-500/60' }
+    ];
+    sideOptions.forEach((opt) => {
+      const count = filterOpenings({
+        query: APP.openings.query,
+        category: APP.openings.category,
+        side: opt.id,
+        difficulty: APP.openings.difficulty,
+        includeSecrets: unlocked
+      }).length;
+      const active = APP.openings.side === opt.id;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.filterSide = opt.id;
+      btn.className = `px-2 py-0.5 rounded border text-xs cursor-pointer transition-colors ${active ? `${opt.activeCls} font-bold` : opt.idleCls}`;
+      btn.textContent = `${opt.label} (${count})`;
+      btn.onclick = () => {
+        APP.openings.side = opt.id;
+        renderOpeningsCategoryTabs();
+        renderOpeningsSideAndDifficultyFilters();
+        renderOpeningsList();
+        SFX.play('select');
+      };
+      sideWrap.appendChild(btn);
+    });
+  }
+
+  const diffWrap = document.getElementById('openingDifficultyFilterPills');
+  if (diffWrap) {
+    diffWrap.innerHTML = '';
+    const diffOptions = [
+      { id: 'all', label: 'ALL LEVELS', activeCls: 'bg-teal-600 text-slate-950 border-teal-200', idleCls: 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600' },
+      { id: 'Beginner', label: 'BEGINNER', activeCls: 'bg-emerald-500 text-slate-950 border-emerald-200', idleCls: 'bg-emerald-950/60 hover:bg-emerald-900/70 text-emerald-200 border-emerald-500/60' },
+      { id: 'Intermediate', label: 'INTERMEDIATE', activeCls: 'bg-sky-500 text-slate-950 border-sky-200', idleCls: 'bg-sky-950/60 hover:bg-sky-900/70 text-sky-200 border-sky-500/60' },
+      { id: 'Advanced', label: 'ADVANCED', activeCls: 'bg-rose-500 text-white border-rose-200', idleCls: 'bg-rose-950/60 hover:bg-rose-900/70 text-rose-200 border-rose-500/60' }
+    ];
+    diffOptions.forEach((opt) => {
+      const count = filterOpenings({
+        query: APP.openings.query,
+        category: APP.openings.category,
+        side: APP.openings.side,
+        difficulty: opt.id,
+        includeSecrets: unlocked
+      }).length;
+      const active = APP.openings.difficulty === opt.id;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.filterDifficulty = opt.id;
+      btn.className = `px-2 py-0.5 rounded border text-xs cursor-pointer transition-colors ${active ? `${opt.activeCls} font-bold` : opt.idleCls}`;
+      btn.textContent = `${opt.label} (${count})`;
+      btn.onclick = () => {
+        APP.openings.difficulty = opt.id;
+        renderOpeningsCategoryTabs();
+        renderOpeningsSideAndDifficultyFilters();
+        renderOpeningsList();
+        SFX.play('select');
+      };
+      diffWrap.appendChild(btn);
+    });
+  }
+
+  const resetBtn = document.getElementById('btnResetOpeningFilters');
+  if (resetBtn) {
+    const anyFilter =
+      APP.openings.category !== 'all' ||
+      APP.openings.side !== 'all' ||
+      APP.openings.difficulty !== 'all' ||
+      Boolean(APP.openings.query);
+    resetBtn.classList.toggle('hidden', !anyFilter);
+  }
+}
+
 function renderOpeningsCategoryTabs() {
   const wrap = document.getElementById('openingCategoryTabs');
   if (!wrap) return;
   wrap.innerHTML = '';
 
   const unlocked = Boolean(APP.openings.secretsUnlocked);
-  const visiblePool = getVisibleOpenings(unlocked);
   const cats = unlocked ? [...OPENING_CATEGORIES, SECRET_CATEGORY] : OPENING_CATEGORIES;
 
   cats.forEach((cat) => {
-    const count =
-      cat.id === 'all'
-        ? visiblePool.length
-        : visiblePool.filter((o) => o.category === cat.id).length;
+    const count = filterOpenings({
+      query: APP.openings.query,
+      category: cat.id,
+      side: APP.openings.side,
+      difficulty: APP.openings.difficulty,
+      includeSecrets: unlocked
+    }).length;
     const active = APP.openings.category === cat.id;
     const isSecretTab = cat.id === 'secret';
     const btn = document.createElement('button');
@@ -2807,6 +2891,7 @@ function renderOpeningsCategoryTabs() {
     btn.onclick = () => {
       APP.openings.category = cat.id;
       renderOpeningsCategoryTabs();
+      renderOpeningsSideAndDifficultyFilters();
       renderOpeningsList();
       SFX.play('select');
     };
@@ -2825,6 +2910,7 @@ function renderOpeningsList() {
     query: APP.openings.query,
     category: APP.openings.category,
     side: APP.openings.side,
+    difficulty: APP.openings.difficulty,
     includeSecrets: unlocked
   });
 
@@ -2835,7 +2921,7 @@ function renderOpeningsList() {
   listEl.innerHTML = '';
   if (filtered.length === 0) {
     listEl.innerHTML =
-      '<div class="p-4 text-center text-sm text-slate-400 italic">No openings match your search. Try "Sicilian", "London", "Gambit", or "5D".</div>';
+      '<div class="p-4 text-center text-sm text-slate-400 italic">No openings match these filters. Try clicking RESET FILTERS or switching level/side.</div>';
     return;
   }
 
@@ -2866,6 +2952,12 @@ function renderOpeningsList() {
         : op.side === 'b'
           ? '<span class="px-1.5 py-0.5 rounded bg-cyan-950 border border-cyan-400/70 text-cyan-200 text-[10px]">BLACK</span>'
           : '<span class="px-1.5 py-0.5 rounded bg-indigo-950 border border-indigo-400/70 text-indigo-200 text-[10px]">BOTH</span>';
+    const diffBadgeCls =
+      op.difficulty === 'Beginner'
+        ? 'text-emerald-300'
+        : op.difficulty === 'Intermediate'
+          ? 'text-sky-300'
+          : 'text-rose-300';
 
     btn.innerHTML = `
       <div class="flex items-center justify-between gap-1.5">
@@ -2879,7 +2971,7 @@ function renderOpeningsList() {
       <div class="font-mono text-xs ${isSec ? 'text-amber-200/95' : 'text-teal-200/90'} mt-1 truncate">${formatOpeningLine(op.moves)}</div>
       <div class="text-[11px] text-slate-400 mt-0.5 flex items-center justify-between gap-2">
         <span>${op.style}</span>
-        <span>${op.difficulty}</span>
+        <span class="${diffBadgeCls} font-bold">${op.difficulty}</span>
       </div>
     `;
     btn.onclick = () => {
@@ -3018,11 +3110,14 @@ function renderOpeningsCheatsheetTab() {
         APP.openings.ply = op.moves.length;
         APP.openings.flipped = op.side === 'b';
         APP.openings.category = 'all';
+        APP.openings.side = 'all';
+        APP.openings.difficulty = 'all';
         APP.openings.query = '';
         const searchEl = document.getElementById('inputOpeningSearch');
         if (searchEl) searchEl.value = '';
         setOpeningsTab('explorer');
         renderOpeningsCategoryTabs();
+        renderOpeningsSideAndDifficultyFilters();
         renderOpeningsList();
         SFX.play('select');
       };
@@ -3058,6 +3153,7 @@ function setOpeningsTab(tab) {
     renderOpeningsCheatsheetTab();
   } else {
     renderOpeningsCategoryTabs();
+    renderOpeningsSideAndDifficultyFilters();
     renderOpeningsList();
   }
 }
@@ -3067,6 +3163,8 @@ function openOpeningsModal(openingId = null, ply = null, forceCategory = null) {
   APP.openings.secretKeyBuffer = '';
   if (forceCategory) {
     APP.openings.category = forceCategory;
+    APP.openings.side = 'all';
+    APP.openings.difficulty = 'all';
     APP.openings.query = '';
     const searchEl = document.getElementById('inputOpeningSearch');
     if (searchEl) searchEl.value = '';
@@ -3077,6 +3175,8 @@ function openOpeningsModal(openingId = null, ply = null, forceCategory = null) {
     APP.openings.ply = ply !== null ? Math.min(op.moves.length, Math.max(0, ply)) : op.moves.length;
     APP.openings.flipped = op.side === 'b';
     if (!forceCategory) APP.openings.category = 'all';
+    APP.openings.side = 'all';
+    APP.openings.difficulty = 'all';
     APP.openings.query = '';
     const searchEl = document.getElementById('inputOpeningSearch');
     if (searchEl) searchEl.value = '';
@@ -4286,12 +4386,21 @@ function bindUIControls() {
       return;
     }
     APP.openings.query = raw;
+    renderOpeningsCategoryTabs();
+    renderOpeningsSideAndDifficultyFilters();
     renderOpeningsList();
   };
-  document.getElementById('selectOpeningSide').onchange = function () {
-    APP.openings.side = this.value || 'all';
+  document.getElementById('btnResetOpeningFilters').onclick = () => {
+    APP.openings.category = 'all';
+    APP.openings.side = 'all';
+    APP.openings.difficulty = 'all';
+    APP.openings.query = '';
+    const searchEl = document.getElementById('inputOpeningSearch');
+    if (searchEl) searchEl.value = '';
+    renderOpeningsCategoryTabs();
+    renderOpeningsSideAndDifficultyFilters();
     renderOpeningsList();
-    SFX.play('select');
+    SFX.play('undo');
   };
   document.getElementById('btnOpFirst').onclick = () => {
     APP.openings.ply = 0;

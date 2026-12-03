@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Cinzel:wght@600;700&family=Inter:wght@400;600;700&family=Patrick+Hand&family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=20261203b" />
+  <link rel="stylesheet" href="./css/styles.css?v=20261203c" />
 </head>
 <body data-theme="8bit" class="flex flex-col h-full w-full scanlines">
 
@@ -1115,19 +1115,28 @@
 
       <!-- TAB 1: Interactive Explorer + Mini-Board Stepper -->
       <div id="openingsTabExplorer" class="flex-1 min-h-0 flex flex-col overflow-hidden">
-        <!-- Search & Category Filter Bar -->
+        <!-- Search, Side, Difficulty & Category Filter Bar -->
         <div class="px-3.5 py-2.5 bg-slate-950/75 border-b border-slate-700/80 space-y-2 shrink-0">
           <div class="flex flex-wrap items-center gap-2">
             <input id="inputOpeningSearch" type="text" placeholder="Search opening, ECO (C50, B90), move (Nf3, c5), or trap..." class="flex-1 min-w-[200px] px-2.5 py-1.5 rounded bg-slate-900 border border-slate-600 text-sm text-slate-100 focus:outline-none focus:border-teal-400" />
-            <select id="selectOpeningSide" class="px-2 py-1.5 rounded bg-slate-900 border border-slate-600 text-xs sm:text-sm text-slate-100">
-              <option value="all">All Sides</option>
-              <option value="w">White Repertoire</option>
-              <option value="b">Black Defenses</option>
-            </select>
+            <button id="btnResetOpeningFilters" type="button" class="hidden px-2.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-amber-400/80 text-xs text-amber-200 cursor-pointer" title="Clear all opening filters">
+              RESET FILTERS
+            </button>
             <button id="btnToggleLiveOpeningInModal" type="button" class="px-2.5 py-1.5 rounded bg-teal-950 hover:bg-teal-900 border border-teal-400 text-xs text-teal-200 cursor-pointer" title="Show or hide the live in-game opening detector pill">
               LIVE BOOK:ON
             </button>
             <span id="openingMatchCount" class="text-xs text-slate-400 shrink-0">63 shown</span>
+          </div>
+          <!-- 1-Click Side (White / Black) & Difficulty (Beginner / Intermediate / Advanced) Filters -->
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+            <div class="flex flex-wrap items-center gap-1">
+              <span class="font-pixel text-[7px] text-slate-400 mr-1">SIDE:</span>
+              <div id="openingSideFilterPills" class="flex flex-wrap gap-1"></div>
+            </div>
+            <div class="flex flex-wrap items-center gap-1">
+              <span class="font-pixel text-[7px] text-slate-400 mr-1">LEVEL:</span>
+              <div id="openingDifficultyFilterPills" class="flex flex-wrap gap-1"></div>
+            </div>
           </div>
           <div id="openingCategoryTabs" class="flex flex-wrap gap-1.5"></div>
         </div>
@@ -1361,6 +1370,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=20261203b"></script>
+  <script type="module" src="./js/app.js?v=20261203c"></script>
 </body>
 </html>
