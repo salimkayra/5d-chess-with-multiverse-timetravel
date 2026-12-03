@@ -12,7 +12,31 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Cinzel:wght@600;700&family=Inter:wght@400;600;700&family=Patrick+Hand&family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=20261203c" />
+  <link rel="stylesheet" href="./css/styles.css?v=20261203d" />
+  <script type="importmap">
+    {
+      "imports": {
+        "./js/accounts.js": "./js/accounts.js?v=20261203d",
+        "./js/admin_tools.js": "./js/admin_tools.js?v=20261203d",
+        "./js/ai.js": "./js/ai.js?v=20261203d",
+        "./js/app.js": "./js/app.js?v=20261203d",
+        "./js/audio.js": "./js/audio.js?v=20261203d",
+        "./js/constants.js": "./js/constants.js?v=20261203d",
+        "./js/engine.js": "./js/engine.js?v=20261203d",
+        "./js/multiplayer.js": "./js/multiplayer.js?v=20261203d",
+        "./js/openings.js": "./js/openings.js?v=20261203d",
+        "./js/ranking.js": "./js/ranking.js?v=20261203d",
+        "./js/renderer.js": "./js/renderer.js?v=20261203d",
+        "./js/renderer3d.js": "./js/renderer3d.js?v=20261203d",
+        "./js/scenarios.js": "./js/scenarios.js?v=20261203d",
+        "./js/secret_openings.js": "./js/secret_openings.js?v=20261203d",
+        "./js/social.js": "./js/social.js?v=20261203d",
+        "./js/sprites.js": "./js/sprites.js?v=20261203d",
+        "./js/themes.js": "./js/themes.js?v=20261203d",
+        "./js/view_layouts.js": "./js/view_layouts.js?v=20261203d"
+      }
+    }
+  </script>
 </head>
 <body data-theme="8bit" class="flex flex-col h-full w-full scanlines">
 
@@ -1370,6 +1394,64 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=20261203c"></script>
+  <!-- Boot Diagnostic & Cache-Recovery Banner (only shown if module load or boot fails) -->
+  <div id="bootErrorBanner" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4">
+    <div class="retro-panel max-w-lg w-full p-5 border-rose-400 text-center space-y-3">
+      <div class="font-pixel text-xs text-rose-300">STARTUP RECOVERY</div>
+      <p id="bootErrorDetails" class="text-sm text-slate-200 break-words"></p>
+      <div class="flex flex-wrap justify-center gap-2 pt-1">
+        <button id="btnBootReloadFresh" type="button" class="retro-btn bg-emerald-600 text-slate-950 border-emerald-300 px-4 py-2 text-[9px] font-bold">
+          RELOAD FRESH
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var capturedErr = '';
+      function showRecovery(msg) {
+        var box = document.getElementById('bootErrorBanner');
+        var det = document.getElementById('bootErrorDetails');
+        var btn = document.getElementById('btnBootReloadFresh');
+        if (det) det.textContent = msg;
+        if (box) box.classList.remove('hidden');
+        if (btn) {
+          btn.onclick = function () {
+            window.location.replace(window.location.pathname + '?fresh=' + Date.now());
+          };
+        }
+      }
+      window.__showBootError = function (err) {
+        var text = err && err.message ? err.message : String(err || 'Unknown startup error');
+        showRecovery('Error starting game: ' + text);
+      };
+      window.addEventListener('error', function (ev) {
+        if (!window.__CHESS_APP_BOOTED__ && ev && ev.message) {
+          capturedErr = ev.message;
+        }
+      });
+      window.addEventListener('unhandledrejection', function (ev) {
+        if (!window.__CHESS_APP_BOOTED__ && ev && ev.reason) {
+          capturedErr = ev.reason.message || String(ev.reason);
+        }
+      });
+      setTimeout(function () {
+        if (window.__CHESS_APP_BOOTED__) return;
+        if (window.location.protocol === 'file:') {
+          showRecovery(
+            'ES modules are blocked on file:// URLs. Run "python scripts/serve.py --port 8000" and open http://localhost:8000/ (or open the GitHub Pages URL).'
+          );
+          return;
+        }
+        showRecovery(
+          capturedErr
+            ? 'Module load error (' + capturedErr + '). Click RELOAD FRESH or hard-refresh (Ctrl+Shift+R / Cmd+Shift+R).'
+            : 'Scripts did not finish booting (likely a stale browser cache). Click RELOAD FRESH or press Ctrl+Shift+R.'
+        );
+      }, 4500);
+    })();
+  </script>
+  <script type="module" src="./js/app.js?v=20261203d"></script>
 </body>
 </html>

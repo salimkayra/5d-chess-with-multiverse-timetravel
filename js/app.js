@@ -4791,86 +4791,98 @@ async function handleIncomingUrlLinks() {
 }
 
 async function boot() {
-  const canvas = document.getElementById('multiverseCanvas');
-  const viewCallbacks = {
-    isHumanTurn,
-    canSubmitCurrentTurn,
-    isBoardFlipped
-  };
-  renderer = new MultiverseRenderer(canvas, APP, viewCallbacks);
-  renderer3d = new StackRenderer3D(canvas, APP, viewCallbacks);
-
-  mp = new MultiplayerClient({
-    onRemoteState: (serialized) => {
-      try {
-        APP.mv = deserializeMultiverse(serialized);
-        APP.turnStartMv = APP.mv.clone();
-        APP.stagedHistory = [];
-        APP.stagedNotations = [];
-        APP.selected = null;
-        syncMultiplayerNamesFromClient();
-        updateSelectionOverlay();
-        refreshThreatAndHUDState();
-        focusActiveViewOnPresent(false, false);
-        SFX.play('move');
-      } catch {
-        // Ignore invalid remote payload
-      }
-    },
-    onStatusChange: () => {
-      if (APP.mode === 'mp') {
-        syncMultiplayerNamesFromClient();
-        refreshThreatAndHUDState();
-      }
-    },
-    onChat: (chatLog) => renderRoomChat(chatLog)
-  });
-
-  social.subscribe(() => renderFriendsAndChallengesUI());
-  accounts.subscribe(() => renderAccountAndRankUI());
-
-  let savedTheme = DEFAULT_THEME;
   try {
-    const stored = localStorage.getItem(THEME_STORAGE_KEY);
-    if (stored && THEME_ORDER.includes(stored)) savedTheme = stored;
-    if (localStorage.getItem(SECRET_UNLOCK_STORAGE_KEY) === '1') {
-      APP.openings.secretsUnlocked = true;
+    const canvas = document.getElementById('multiverseCanvas');
+    const viewCallbacks = {
+      isHumanTurn,
+      canSubmitCurrentTurn,
+      isBoardFlipped
+    };
+    renderer = new MultiverseRenderer(canvas, APP, viewCallbacks);
+    renderer3d = new StackRenderer3D(canvas, APP, viewCallbacks);
+
+    mp = new MultiplayerClient({
+      onRemoteState: (serialized) => {
+        try {
+          APP.mv = deserializeMultiverse(serialized);
+          APP.turnStartMv = APP.mv.clone();
+          APP.stagedHistory = [];
+          APP.stagedNotations = [];
+          APP.selected = null;
+          syncMultiplayerNamesFromClient();
+          updateSelectionOverlay();
+          refreshThreatAndHUDState();
+          focusActiveViewOnPresent(false, false);
+          SFX.play('move');
+        } catch {
+          // Ignore invalid remote payload
+        }
+      },
+      onStatusChange: () => {
+        if (APP.mode === 'mp') {
+          syncMultiplayerNamesFromClient();
+          refreshThreatAndHUDState();
+        }
+      },
+      onChat: (chatLog) => renderRoomChat(chatLog)
+    });
+
+    social.subscribe(() => renderFriendsAndChallengesUI());
+    accounts.subscribe(() => renderAccountAndRankUI());
+
+    let savedTheme = DEFAULT_THEME;
+    try {
+      const stored = localStorage.getItem(THEME_STORAGE_KEY);
+      if (stored && THEME_ORDER.includes(stored)) savedTheme = stored;
+      if (localStorage.getItem(SECRET_UNLOCK_STORAGE_KEY) === '1') {
+        APP.openings.secretsUnlocked = true;
+      }
+    } catch {
+      // ignore
     }
-  } catch {
-    // ignore
-  }
 
-  buildSprites('logoSprite', savedTheme);
-  applyTheme(savedTheme, false);
-  renderer.resize();
-  window.addEventListener('resize', () => renderer.resize());
+    buildSprites('logoSprite', savedTheme);
+    applyTheme(savedTheme, false);
+    renderer.resize();
+    window.addEventListener('resize', () => renderer.resize());
 
-  bindCanvasEvents(canvas);
-  bindUIControls();
+    bindCanvasEvents(canvas);
+    bindUIControls();
 
-  setTutorialTab(0);
-  renderFriendsAndChallengesUI();
-  renderAccountAndRankUI();
-  start2PMatch(false);
+    setTutorialTab(0);
+    renderFriendsAndChallengesUI();
+    renderAccountAndRankUI();
+    start2PMatch(false);
 
-  function renderLoop(timestamp) {
-    if (is3DViewMode()) {
-      renderer3d.render(timestamp);
-    } else {
-      renderer.renderFrame(timestamp);
+    function renderLoop(timestamp) {
+      try {
+        if (is3DViewMode()) {
+          renderer3d.render(timestamp);
+        } else {
+          renderer.renderFrame(timestamp);
+        }
+      } catch (renderErr) {
+        console.error('[5D Chess Render Error]', renderErr);
+      }
+      requestAnimationFrame(renderLoop);
     }
     requestAnimationFrame(renderLoop);
-  }
-  requestAnimationFrame(renderLoop);
+    window.__CHESS_APP_BOOTED__ = true;
 
-  await mp.detectLanServer();
-  await accounts.syncWithServer(mp.lanAvailable);
-  syncSocialWithAccount();
-  renderAccountAndRankUI();
-  if (mp.lanAvailable) {
-    social.syncChallengesWithLanServer();
+    await mp.detectLanServer();
+    await accounts.syncWithServer(mp.lanAvailable);
+    syncSocialWithAccount();
+    renderAccountAndRankUI();
+    if (mp.lanAvailable) {
+      social.syncChallengesWithLanServer();
+    }
+    await handleIncomingUrlLinks();
+  } catch (err) {
+    console.error('[5D Chess Boot Error]', err);
+    if (typeof window !== 'undefined' && typeof window.__showBootError === 'function') {
+      window.__showBootError(err);
+    }
   }
-  await handleIncomingUrlLinks();
 }
 
 if (document.readyState === 'loading') {
