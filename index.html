@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Cinzel:wght@600;700&family=Inter:wght@400;600;700&family=Patrick+Hand&family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=20261203" />
+  <link rel="stylesheet" href="./css/styles.css?v=20261203b" />
 </head>
 <body data-theme="8bit" class="flex flex-col h-full w-full scanlines">
 
@@ -1097,8 +1097,12 @@
         <div class="flex flex-wrap items-center gap-2.5">
           <h2 class="font-pixel text-[10px] sm:text-xs text-teal-300">CHESS OPENINGS GUIDE &amp; CHEATSHEET</h2>
           <span id="openingsTotalBadge" class="px-2 py-0.5 rounded bg-teal-950 border border-teal-400 text-xs text-teal-200 font-bold">63 OPENINGS</span>
+          <span id="secretLockedHint" class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-[11px] text-slate-400" title="Secret vault locked — type the hidden code while inside this dictionary">🔒 16 SECRET</span>
         </div>
-        <div class="flex items-center gap-1.5">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button id="btnOpenSecretVault" type="button" class="hidden px-2.5 py-1 rounded bg-fuchsia-700 hover:bg-fuchsia-600 text-white border border-fuchsia-300 font-pixel text-[8px] font-bold cursor-pointer secret-glow-btn" title="Open Secret Counter-Every-Opening Vault">
+            ⚡ COUNTER VAULT
+          </button>
           <button id="btnOpTabExplorer" type="button" class="px-2.5 py-1 rounded bg-teal-600 text-slate-950 border border-teal-200 font-pixel text-[8px] font-bold cursor-pointer">
             EXPLORER &amp; BOARD
           </button>
@@ -1225,7 +1229,7 @@
         <!-- Master All-Openings Table -->
         <div class="space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="font-pixel text-[9px] text-teal-300">COMPLETE MASTER CHEATSHEET — ALL 63 OPENINGS (CLICK ANY ROW TO VIEW BOARD)</span>
+            <span id="opMasterTableTitle" class="font-pixel text-[9px] text-teal-300">COMPLETE MASTER CHEATSHEET — ALL 63 OPENINGS (CLICK ANY ROW TO VIEW BOARD)</span>
           </div>
           <div class="overflow-x-auto rounded-lg border border-slate-700">
             <table class="w-full text-left text-xs sm:text-sm">
@@ -1246,6 +1250,117 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=20261203"></script>
+  <!-- ================= MODAL 10: SECRET COUNTER-EVERY-OPENING VAULT (UNLOCKED VIA WWSSAADD) ================= -->
+  <div id="secretCounterModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-2 sm:p-3 backdrop-blur-sm">
+    <div class="retro-panel w-full max-w-6xl max-h-[94dvh] flex flex-col overflow-hidden border-fuchsia-400">
+      <!-- Secret Header -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-[#240b36] border-b-2 border-fuchsia-400/80">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-pixel text-[8px] font-bold">★ SECRET UNLOCKED</span>
+          <h2 class="font-pixel text-[10px] sm:text-xs text-fuchsia-200">COUNTER-EVERY-OPENING VAULT</h2>
+          <span id="secretVaultBadge" class="px-2 py-0.5 rounded bg-fuchsia-950 border border-fuchsia-400 text-xs text-fuchsia-200 font-bold">79 COUNTERS &bull; 16 SECRET TRAPS</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button id="btnSecretCounterCurrent" type="button" class="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-white border border-emerald-300 font-pixel text-[8px] font-bold cursor-pointer" title="Jump straight to the counter for the opening currently on your board">
+            COUNTER MY GAME
+          </button>
+          <button id="btnSecretJumpTraps" type="button" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-slate-950 border border-amber-200 font-pixel text-[8px] font-bold cursor-pointer" title="Open the 16 newly unlocked Secret Deadly Traps in the Openings Guide">
+            16 SECRET TRAPS
+          </button>
+          <button id="btnSecretRelock" type="button" class="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-600 text-xs cursor-pointer" title="Re-lock the 16 secret openings and secret menu">
+            🔒 RE-LOCK
+          </button>
+          <button id="btnCloseSecretCounter" type="button" class="retro-btn bg-slate-800 text-white border-slate-500 px-2.5 py-1 text-[9px]">CLOSE</button>
+        </div>
+      </div>
+
+      <!-- Unlock Banner -->
+      <div id="secretUnlockBanner" class="px-4 py-2 bg-fuchsia-950/75 border-b border-fuchsia-500/60 text-xs sm:text-sm text-amber-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <span>⚡ Code <code class="px-1.5 py-0.5 rounded bg-slate-950 border border-fuchsia-400 text-fuchsia-300 font-bold">WWSSAADD</code> accepted! All 16 Deadly Secret Traps are now unlocked in the Openings Dictionary + every opening counter is armed below.</span>
+      </div>
+
+      <!-- Search & Category Filter Bar -->
+      <div class="px-3.5 py-2.5 bg-slate-950/80 border-b border-slate-700/80 flex flex-wrap items-center gap-2 shrink-0">
+        <input id="inputSecretCounterSearch" type="text" placeholder="Type opponent's opening to counter (Italian, London, Sicilian, Fried Liver, Alien, Englund, 5D...)" class="flex-1 min-w-[220px] px-2.5 py-1.5 rounded bg-slate-900 border border-fuchsia-500/70 text-sm text-slate-100 focus:outline-none focus:border-amber-400" />
+        <select id="selectSecretCounterCategory" class="px-2 py-1.5 rounded bg-slate-900 border border-slate-600 text-xs sm:text-sm text-slate-100">
+          <option value="all">All 79 Openings</option>
+          <option value="secret">★ 16 Secret Traps Only</option>
+          <option value="e4-open">1. e4 Open Games</option>
+          <option value="e4-semi">1. e4 Semi-Open</option>
+          <option value="d4">1. d4 &amp; Indian</option>
+          <option value="flank">Flank Openings</option>
+          <option value="gambits">Gambits &amp; Traps</option>
+          <option value="5d">5D Chess Openings</option>
+        </select>
+        <span id="secretCounterMatchCount" class="text-xs text-fuchsia-300 font-bold shrink-0">79 counters</span>
+      </div>
+
+      <!-- Split Body: Left Opening Targets | Right Exact Counter Board & Refutation -->
+      <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+        <!-- Left List -->
+        <div id="secretCounterList" class="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-slate-700/80 overflow-y-auto p-2.5 space-y-1.5 max-h-[34dvh] lg:max-h-none"></div>
+
+        <!-- Right Counter Inspector -->
+        <div class="lg:col-span-7 overflow-y-auto p-3.5 space-y-3">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <div id="scTargetOpening" class="text-xs text-rose-300 font-bold uppercase tracking-wide">VS: Italian Game — Giuoco Piano (C50)</div>
+              <h3 id="scCounterTitle" class="font-pixel text-xs sm:text-sm text-amber-300 leading-snug mt-0.5">Two Knights Active Counter</h3>
+              <div id="scCounterSideBadge" class="flex flex-wrap items-center gap-1.5 mt-1 text-xs"></div>
+            </div>
+            <div class="flex flex-wrap gap-1.5 shrink-0">
+              <button id="btnScPractice2D" type="button" class="retro-btn bg-amber-500 text-slate-950 border-amber-200 px-2.5 py-1.5 text-[8px] font-bold" title="Load this exact counter line onto Normal 2D Chess">
+                COUNTER IN 2D
+              </button>
+              <button id="btnScPractice5D" type="button" class="retro-btn bg-indigo-700 text-white border-cyan-300 px-2.5 py-1.5 text-[8px] font-bold" title="Load this exact counter line onto 5D Chess">
+                COUNTER IN 5D
+              </button>
+              <button id="btnScInspectOriginal" type="button" class="px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-teal-400 text-xs text-teal-200 cursor-pointer" title="View the original opening or trap in the Openings Guide">
+                VIEW OPENING
+              </button>
+            </div>
+          </div>
+
+          <!-- Interactive Counter Mini-Board & Stepper -->
+          <div class="flex flex-col sm:flex-row gap-3 items-center sm:items-start bg-slate-900/80 border border-fuchsia-500/60 rounded-lg p-3">
+            <div class="flex flex-col items-center gap-2 shrink-0">
+              <canvas id="secretCounterCanvas" width="240" height="240" class="w-[224px] h-[224px] rounded border-2 border-fuchsia-400 bg-slate-950 pixelated"></canvas>
+              <div class="flex items-center gap-1">
+                <button id="btnScFirst" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs text-slate-100 cursor-pointer">|&lt;</button>
+                <button id="btnScPrev" type="button" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs text-slate-100 cursor-pointer">&lt;</button>
+                <span id="scPlyIndicator" class="px-2 py-1 text-xs font-mono text-fuchsia-200 min-w-[66px] text-center">Ply 0/0</span>
+                <button id="btnScNext" type="button" class="px-2.5 py-1 rounded bg-fuchsia-700 hover:bg-fuchsia-600 border border-fuchsia-300 text-xs text-white font-bold cursor-pointer">&gt;</button>
+                <button id="btnScLast" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs text-slate-100 cursor-pointer">&gt;|</button>
+                <button id="btnScFlip" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs text-amber-200 cursor-pointer">FLIP</button>
+              </div>
+            </div>
+
+            <div class="flex-1 min-w-0 w-full space-y-2.5">
+              <div>
+                <div class="text-[11px] uppercase tracking-wider text-fuchsia-300 font-bold mb-1">Exact Counter Move Sequence (Click any move):</div>
+                <div id="scMoveChips" class="flex flex-wrap gap-1"></div>
+              </div>
+              <div class="p-2.5 rounded bg-fuchsia-950/60 border border-fuchsia-400/70">
+                <div class="text-[11px] uppercase tracking-wider text-amber-300 font-bold">Counter Move Explanation</div>
+                <p id="scCurrentMoveNote" class="text-sm text-slate-100 leading-snug mt-0.5"></p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Why It Crushes & Blunder Warning -->
+          <div class="p-3 rounded-lg bg-emerald-950/40 border border-emerald-400/75 text-sm">
+            <div class="font-pixel text-[8px] text-emerald-300 mb-1">⚡ WHY THIS CRUSHES THEIR OPENING</div>
+            <p id="scWhyCrushes" class="text-emerald-100 leading-snug"></p>
+          </div>
+          <div class="p-3 rounded-lg bg-rose-950/45 border border-rose-500/80 text-sm">
+            <div class="font-pixel text-[8px] text-rose-300 mb-1">⚠ BIGGEST BLUNDER TO AVOID</div>
+            <p id="scBlunderAvoid" class="text-rose-100 leading-snug"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js?v=20261203b"></script>
 </body>
 </html>

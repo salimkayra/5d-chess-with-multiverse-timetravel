@@ -213,7 +213,8 @@ body[data-theme='sketch'] .bg-\[\#101528\],
 body[data-theme='sketch'] .bg-\[\#0b1020\],
 body[data-theme='sketch'] .bg-\[\#241b0c\],
 body[data-theme='sketch'] .bg-\[\#1a1333\],
-body[data-theme='sketch'] .bg-\[\#10252c\] {
+body[data-theme='sketch'] .bg-\[\#10252c\],
+body[data-theme='sketch'] .bg-\[\#240b36\] {
   background-color: #f4ecd8;
   color: #1c1917;
 }
@@ -273,6 +274,20 @@ body[data-theme='sketch'] .bg-rose-800 .text-white {
 
 .btn-submit-ready {
   animation: pulseSubmit 1.35s infinite;
+}
+
+@keyframes pulseSecretGlow {
+  0%,
+  100% {
+    box-shadow: 0 0 6px rgba(217, 70, 239, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 18px rgba(250, 204, 21, 0.95);
+  }
+}
+
+.secret-glow-btn {
+  animation: pulseSecretGlow 1.8s infinite;
 }
 
 @keyframes toastPop {
